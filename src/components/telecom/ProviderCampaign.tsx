@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { ProviderBand } from "./TelecomPageParts";
-import { formatCents } from "@/lib/telecom/catalogue";
-import { summarizeCommissions } from "@/lib/telecom/commission";
 import { TELECOM_PROVIDERS, type TelecomProviderKey } from "@/lib/telecom/config";
-import { MOCK_COMMISSION_ENTRIES, MOCK_PIPELINE_COUNTS } from "@/lib/telecom/mock-data";
+import { MOCK_PIPELINE_COUNTS } from "@/lib/telecom/mock-data";
 import { TELECOM_PIPELINE_STAGES, TELECOM_STAGE_LABELS } from "@/lib/telecom/pipeline";
 
 // One provider's campaign workspace. Statistics are scoped to this provider only.
@@ -11,13 +9,12 @@ export default function ProviderCampaign({ provider }: { provider: TelecomProvid
   const p = TELECOM_PROVIDERS[provider];
   const counts = MOCK_PIPELINE_COUNTS[provider];
   const total = TELECOM_PIPELINE_STAGES.reduce((n, s) => n + (counts[s] ?? 0), 0);
-  const comm = summarizeCommissions(MOCK_COMMISSION_ENTRIES).byProvider[provider];
   const links = [
     { label: "Pricing", href: `/telecom/pricing?provider=${provider}` },
     { label: "Build a quote", href: `/telecom/quotes?provider=${provider}` },
     { label: "Call lists", href: `/telecom/call-lists?provider=${provider}` },
     { label: "Submissions", href: `/telecom/submissions?provider=${provider}` },
-    { label: "Sales & commissions", href: `/telecom/sales?provider=${provider}` },
+    { label: "Sales pipeline", href: `/telecom/sales?provider=${provider}` },
   ];
   return (
     <>
@@ -26,7 +23,7 @@ export default function ProviderCampaign({ provider }: { provider: TelecomProvid
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat label="Leads in pipeline" value={String(total)} accent={p.accent} />
         <Stat label="Quotes sent" value={String(counts.quote_sent ?? 0)} accent={p.accent} />
-        <Stat label="Net commission received" value={formatCents(comm.netReceived)} accent={p.accent} />
+        <Stat label="Submitted to partner" value={String(counts.submitted_to_partner ?? 0)} accent={p.accent} />
       </div>
       <h2 className="mb-2 text-sm font-semibold text-slate-800">Pipeline</h2>
       <div className="mb-6 flex flex-wrap gap-2">

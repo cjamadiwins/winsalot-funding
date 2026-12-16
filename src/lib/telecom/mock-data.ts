@@ -29,3 +29,19 @@ export const MOCK_CALL_LISTS: { name: string; provider: ProviderKey; province: s
   { name: "Bell - Ontario small business", provider: "bell", province: "ON", leads: 250, called: 64, dncExcluded: 9 },
   { name: "Rogers - Ontario mobility", provider: "rogers", province: "ON", leads: 180, called: 41, dncExcluded: 6 },
 ];
+
+// SAMPLE partner-commission ledger (ADMIN-ONLY pages). Fictional.
+import type { PartnerPayment, PartnerSale } from "./partner-commission";
+const mkSales = (n: number, month: string, status: PartnerSale["status"] = "confirmed"): PartnerSale[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `s-${month}-${status}-${i}`, provider: "bell" as const, status, confirmedOn: `${month}-${String(Math.min(i + 1, 28)).padStart(2, "0")}`, adjustmentCents: 0 }));
+export const MOCK_PARTNER_SALES: PartnerSale[] = [
+  ...mkSales(8, "2026-10"),
+  ...mkSales(12, "2026-11"),
+  ...mkSales(1, "2026-11", "cancelled"),
+  ...mkSales(6, "2026-12"),
+  ...mkSales(3, "2026-12", "pending"),
+];
+export const MOCK_PARTNER_PAYMENTS: PartnerPayment[] = [
+  { id: "p1", provider: "bell", receivedOn: "2026-11-20", forMonth: "2026-10", amountCents: 60000, statementRef: "STMT-1010" },
+  { id: "p2", provider: "bell", receivedOn: "2026-12-10", forMonth: "2026-11", amountCents: 100000, statementRef: "STMT-1111" },
+];

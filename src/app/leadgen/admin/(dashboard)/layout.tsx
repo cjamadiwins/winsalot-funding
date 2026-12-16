@@ -88,7 +88,7 @@ export default async function LeadgenAdminLayout({ children }: { children: React
   });
   // Business Telecom group: static data, no query, and absent entirely
   // unless TELECOM_ENABLED=true.
-  if (isTelecomEnabled()) navItems.push(buildTelecomNavGroup());
+  if (isTelecomEnabled()) navItems.push(buildTelecomNavGroup(true));
 
   const timeZonePreferences = await getUserTimeZonePreferences();
 

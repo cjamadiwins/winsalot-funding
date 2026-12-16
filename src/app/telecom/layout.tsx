@@ -59,7 +59,7 @@ export default async function TelecomLayout({ children }: { children: React.Reac
         }
         brandLogoSrc="/winsalot-logo.png"
         homeHref="/telecom"
-        navItems={buildTelecomOnlyNav(backHref)}
+        navItems={buildTelecomOnlyNav(backHref, !isAgent)}
         userLabel={user.full_name?.trim() || user.email}
         signOutAction={isAgent ? signOutLeadgenAgentAction : signOutLeadgenAction}
         clientLocalTime={{

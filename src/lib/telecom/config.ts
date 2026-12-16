@@ -50,6 +50,8 @@ export function isTelecomProvinceServiceable(code: string | null | undefined): b
 export const TELECOM_CAMPAIGN_CATEGORY = "Business Telecom";
 export const TELECOM_CAMPAIGN_OWNER = "Winsalot Corp.";
 export const TELECOM_PARTNER_NAME = "Harsimran Singh";
+export const TELECOM_PARTNER_TITLE = "Mr.";
+export const TELECOM_PARTNER_COMPANY = "Sarsh Solutions";
 
 // Required on every customer-facing telecom artefact.
 export const TELECOM_NOT_DEALER_NOTICE =
@@ -66,6 +68,13 @@ export const TELECOM_NAV_LINKS: TelecomNavLink[] = [
   { label: "Customer Quotations", href: "/telecom/quotes" },
   { label: "Partner Submissions", href: "/telecom/submissions" },
   { label: "Sales & Commissions", href: "/telecom/sales" },
+];
+
+// Extra links shown to Lead Gen ADMINS only. These pages hold Winsalot Corp.'s
+// partner commission rates and earnings, which agents and clients never see.
+export const TELECOM_ADMIN_NAV_LINKS: TelecomNavLink[] = [
+  { label: "Commission Dashboard", href: "/telecom/commissions" },
+  { label: "Partner Settings", href: "/telecom/settings" },
 ];
 
 // Official provider artwork. Left null until Winsalot supplies approved Bell
