@@ -16,3 +16,16 @@ export const MOCK_COMMISSION_ENTRIES: CommissionEntry[] = [
   { provider: "bell", status: "charged_back", cents: 2500 },
   { provider: "rogers", status: "expected", cents: 7500 },
 ];
+
+import type { SubmissionStatus } from "./submission";
+
+export const MOCK_SUBMISSIONS: { ref: string; provider: ProviderKey; business: string; city: string; status: SubmissionStatus; quoteRef: string }[] = [
+  { ref: "SUB-0001", provider: "bell", business: "Sample Bakery Ltd.", city: "Toronto", status: "pending_approval", quoteRef: "WQ-2026-000001" },
+  { ref: "SUB-0002", provider: "rogers", business: "Example Dental Inc.", city: "Mississauga", status: "sent", quoteRef: "WQ-2026-000002" },
+  { ref: "SUB-0003", provider: "bell", business: "Demo Auto Repair", city: "Ottawa", status: "draft", quoteRef: "WQ-2026-000003" },
+];
+
+export const MOCK_CALL_LISTS: { name: string; provider: ProviderKey; province: string; leads: number; called: number; dncExcluded: number }[] = [
+  { name: "Bell - Ontario small business", provider: "bell", province: "ON", leads: 250, called: 64, dncExcluded: 9 },
+  { name: "Rogers - Ontario mobility", provider: "rogers", province: "ON", leads: 180, called: 41, dncExcluded: 6 },
+];

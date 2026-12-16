@@ -1,13 +1,37 @@
-import { ComingSoon, FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
-import { parseProviderFilter } from "@/lib/telecom/config";
+import ProviderLogo from "@/components/telecom/ProviderLogo";
+import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
+import { TELECOM_PARTNER_NAME, parseProviderFilter } from "@/lib/telecom/config";
+import { MOCK_SUBMISSIONS } from "@/lib/telecom/mock-data";
+
+const LABEL: Record<string, string> = {
+  draft: "Draft", pending_approval: "Awaiting admin approval", approved: "Approved", sent: "Sent to partner", rejected: "Rejected", partner_responded: "Partner responded",
+};
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string }> }) {
   const filter = parseProviderFilter((await searchParams).provider);
+  const rows = MOCK_SUBMISSIONS.filter((r) => filter === "all" || r.provider === filter);
   return (
     <>
-      <PageHeader title="Partner Submissions" subtitle="Submit to Harsimran Singh, admin approval required" />
+      <PageHeader title="Partner Submissions" subtitle={`Submit to ${TELECOM_PARTNER_NAME} · admin approval required · sample data`} />
       <FilterNote filter={filter} />
-      <ComingSoon phase="Phase 5">Customer submissions with consent, admin approval and duplicate prevention.</ComingSoon>
+      <p className="mb-4 text-xs text-slate-600">A submission needs recorded customer consent, the quotation PDF and admin approval before anything is emailed. Duplicate customers are blocked per provider.</p>
+      <div className="overflow-x-auto rounded-xl border bg-white">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase text-slate-500"><tr><th className="px-4 py-2">Ref</th><th className="px-4 py-2">Provider</th><th className="px-4 py-2">Business</th><th className="px-4 py-2">City</th><th className="px-4 py-2">Quote</th><th className="px-4 py-2">Status</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.ref} className="border-t">
+                <td className="px-4 py-2 font-mono text-xs">{r.ref}</td>
+                <td className="px-4 py-2"><ProviderLogo provider={r.provider} size="sm" /></td>
+                <td className="px-4 py-2">{r.business}</td>
+                <td className="px-4 py-2">{r.city}</td>
+                <td className="px-4 py-2 font-mono text-xs">{r.quoteRef}</td>
+                <td className="px-4 py-2">{LABEL[r.status]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
