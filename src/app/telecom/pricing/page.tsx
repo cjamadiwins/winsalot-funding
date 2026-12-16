@@ -1,6 +1,6 @@
 import ProviderLogo from "@/components/telecom/ProviderLogo";
 import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
-import { formatCents, MOCK_CATALOGUE, type CatalogueItem } from "@/lib/telecom/catalogue";
+import { formatCents, isProvinceOnStandby, MOCK_CATALOGUE, type CatalogueItem } from "@/lib/telecom/catalogue";
 import { parseProviderFilter, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 
 function Unconfirmed({ children }: { children: React.ReactNode }) {
@@ -60,7 +60,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                       <td className="px-4 py-2 font-medium">{i.name}</td>
                       <td className="px-4 py-2 capitalize">{i.kind}</td>
                       <td className="px-4 py-2">{spec(i)}</td>
-                      <td className="px-4 py-2">{i.provincesConfirmed ? i.provinces.join(", ") : <Unconfirmed>{i.provinces.join(", ")} (TBC)</Unconfirmed>}</td>
+                      <td className="px-4 py-2">
+                        {i.provincesConfirmed ? i.provinces.join(", ") : <Unconfirmed>{i.provinces.join(", ")} (TBC)</Unconfirmed>}
+                        {i.provinces.every((c) => isProvinceOnStandby(MOCK_CATALOGUE, c)) && (
+                          <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700" title="Pricing loaded; an admin must activate this province before quoting">standby</span>
+                        )}
+                      </td>
                       <td className="px-4 py-2 text-right tabular-nums">{formatCents(i.monthlyCents)}</td>
                       <td className="px-4 py-2">{termCell(i)}</td>
                       <td className="px-4 py-2">{creditCell(i)}</td>

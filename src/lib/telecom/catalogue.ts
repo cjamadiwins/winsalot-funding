@@ -11,7 +11,7 @@
 
 export type ProviderKey = "bell" | "rogers";
 export type ProductKind = "internet" | "mobility" | "landline";
-export type ProvinceCode = "ON" | "AB" | "BC";
+export type ProvinceCode = "ON" | "AB" | "BC" | "QC";
 
 export type CatalogueItem = {
   id: string;
@@ -56,13 +56,18 @@ export type BundleRule = {
   note?: string;
 };
 
-export type TaxComponent = { name: string; rateBps: number }; // 1300 = 13.00%
+// 1300 = 13.00%. Fractional basis points are allowed (QST 9.975% = 997.5).
+// Fractional basis points are allowed (QST 9.975% = 997.5).
+export type TaxComponent = { name: string; rateBps: number };
 export type TaxRate = { province: ProvinceCode; components: TaxComponent[]; confirmed: boolean };
 
 export type CatalogueSettings = {
   // Whether the supplied price sheet is before or after tax is UNCONFIRMED.
   priceTaxTreatment: "exclusive" | "inclusive";
   priceTaxTreatmentConfirmed: boolean;
+  // Provinces with pricing loaded but NOT open for quoting. Only an admin
+  // can move a province out of standby (see activateProvince).
+  standbyProvinces: ProvinceCode[];
 };
 
 export type Catalogue = {
@@ -74,15 +79,15 @@ export type Catalogue = {
 
 const ALL: ProvinceCode[] = ["ON", "AB", "BC"];
 
-function bellOntarioInternet(speedMbps: number, dollars: number, extra: Partial<CatalogueItem> = {}): CatalogueItem {
+function bellInternet(province: "ON" | "QC", speedMbps: number, dollars: number, extra: Partial<CatalogueItem> = {}): CatalogueItem {
   const label = speedMbps >= 1000 ? `${speedMbps / 1000} Gbps` : `${speedMbps} Mbps`;
   return {
-    id: `bell-on-${speedMbps}`,
+    id: `bell-${province.toLowerCase()}-${speedMbps}`,
     provider: "bell",
     kind: "internet",
     name: `Bell Business Internet ${label}`,
     monthlyCents: Math.round(dollars * 100),
-    provinces: ["ON"],
+    provinces: [province],
     provincesConfirmed: true,
     // Supplied pricing sheet: three-year term and $350 credit in month 2
     // for packages up to 3 Gbps.
@@ -99,6 +104,9 @@ function bellOntarioInternet(speedMbps: number, dollars: number, extra: Partial<
   };
 }
 
+const bellOntarioInternet = (speed: number, dollars: number, extra: Partial<CatalogueItem> = {}) => bellInternet("ON", speed, dollars, extra);
+const bellQuebecInternet = (speed: number, dollars: number, extra: Partial<CatalogueItem> = {}) => bellInternet("QC", speed, dollars, extra);
+
 // MOCK seed built from the supplied pricing sheet. For local development and
 // tests only - the real source of truth is the admin-edited database.
 export const MOCK_CATALOGUE: Catalogue = {
@@ -111,6 +119,21 @@ export const MOCK_CATALOGUE: Catalogue = {
     bellOntarioInternet(3000, 89.95),
     // 8 Gbps: contract and credit conditions require confirmation.
     bellOntarioInternet(8000, 185.0, {
+      termMonths: null,
+      termConfirmed: false,
+      signupCreditCents: null,
+      creditMonth: null,
+      creditConfirmed: false,
+      notes: "Contract and credit conditions to be confirmed.",
+    }),
+    // Quebec: loaded but on standby (settings.standbyProvinces) until an admin activates it.
+    ...[5, 10, 15, 25].map((s) => bellQuebecInternet(s, 44.95)),
+    bellQuebecInternet(50, 59.95),
+    bellQuebecInternet(100, 59.95),
+    bellQuebecInternet(1000, 69.95),
+    bellQuebecInternet(1500, 74.95),
+    bellQuebecInternet(3000, 84.95),
+    bellQuebecInternet(8000, 149.95, {
       termMonths: null,
       termConfirmed: false,
       signupCreditCents: null,
@@ -279,9 +302,34 @@ export const MOCK_CATALOGUE: Catalogue = {
       ],
       confirmed: false,
     },
+    // GST 5% + QST 9.975%: standard published rates, NOT confirmed. Must be
+    // confirmed by an admin before any Quebec quote is issued.
+    {
+      province: "QC",
+      components: [
+        { name: "GST", rateBps: 500 },
+        { name: "QST", rateBps: 997.5 },
+      ],
+      confirmed: false,
+    },
   ],
-  settings: { priceTaxTreatment: "exclusive", priceTaxTreatmentConfirmed: false },
+  settings: { priceTaxTreatment: "exclusive", priceTaxTreatmentConfirmed: false, standbyProvinces: ["QC"] },
 };
+
+export function isProvinceOnStandby(cat: Catalogue, province: ProvinceCode): boolean {
+  return cat.settings.standbyProvinces.includes(province);
+}
+
+// Admin action: opens a standby province for quoting. Pure - callers persist
+// the result and write the audit-log entry. Never mutates the input.
+export function activateProvince(cat: Catalogue, province: ProvinceCode): Catalogue {
+  return { ...cat, settings: { ...cat.settings, standbyProvinces: cat.settings.standbyProvinces.filter((p) => p !== province) } };
+}
+
+// Provinces open for quoting right now.
+export function quotableProvinces(cat: Catalogue): ProvinceCode[] {
+  return (["ON", "AB", "BC", "QC"] as ProvinceCode[]).filter((p) => !isProvinceOnStandby(cat, p));
+}
 
 export function formatCents(cents: number): string {
   const sign = cents < 0 ? "-" : "";

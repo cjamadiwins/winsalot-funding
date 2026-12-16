@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
-import { formatCents, itemsFor, MOCK_CATALOGUE, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import { formatCents, itemsFor, MOCK_CATALOGUE, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
 
 const TODAY = new Date().toISOString().slice(0, 10);
-const PROVINCES: ProvinceCode[] = ["ON", "AB", "BC"];
+const PROVINCES: ProvinceCode[] = quotableProvinces(MOCK_CATALOGUE);
 
 export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?: QuoteMode }) {
   const [province, setProvince] = useState<ProvinceCode>("ON");
@@ -133,6 +133,8 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
       </div>
 
       {result.cheaper && result.cheaper !== "tie" && <p className="text-sm font-medium">Lower monthly total: {TELECOM_PROVIDERS[result.cheaper].name}</p>}
+      {result.notice && <p className="text-xs font-medium text-amber-800">{result.notice}</p>}
+      {!result.issuable && <p className="text-xs text-amber-800">Preview only - this quote cannot be issued to a customer yet.</p>}
       <p className="text-xs text-slate-500">{result.disclaimer}</p>
     </div>
   );

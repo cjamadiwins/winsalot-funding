@@ -26,23 +26,23 @@ export const TELECOM_PROVIDERS: Record<
   rogers: { key: "rogers", name: "Rogers Business", accent: "#DA291C", accentSoft: "#fdeceb", href: "/telecom/rogers", tagline: "Business Internet, Mobility" },
 };
 
-export type TelecomProvinceStatus = "initial" | "planned" | "excluded";
+export type TelecomProvinceStatus = "initial" | "planned" | "standby" | "excluded";
 
 // Launch focus. Ontario is the initial campaign; Alberta and British Columbia
-// are planned next; Quebec is excluded for now. Status only - eligibility
+// are planned next; Quebec pricing is loaded but on standby until an admin activates it. Status only - eligibility
 // rules per package come from the catalogue in Phase 3.
 export const TELECOM_PROVINCES: { code: string; name: string; status: TelecomProvinceStatus }[] = [
   { code: "ON", name: "Ontario", status: "initial" },
   { code: "AB", name: "Alberta", status: "planned" },
   { code: "BC", name: "British Columbia", status: "planned" },
-  { code: "QC", name: "Quebec", status: "excluded" },
+  { code: "QC", name: "Quebec", status: "standby" },
 ];
 
 export const TELECOM_INITIAL_PROVINCE_CODE = "ON";
 
 export function isTelecomProvinceServiceable(code: string | null | undefined): boolean {
   const p = TELECOM_PROVINCES.find((x) => x.code === (code ?? "").trim().toUpperCase());
-  return !!p && p.status !== "excluded";
+  return !!p && p.status !== "excluded" && p.status !== "standby";
 }
 
 // Campaign category + ownership (data defaults used when telecom campaigns are

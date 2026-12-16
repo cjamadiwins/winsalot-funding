@@ -72,6 +72,11 @@ export type QuoteResult = {
   // compare mode: the provider with the lower monthly total, if both valid.
   cheaper: ProviderKey | "tie" | null;
   disclaimer: string;
+  // false until the province is open AND its tax rates and the price tax
+  // treatment are admin-confirmed, and every quote is error-free. A quote that
+  // is not issuable may be previewed but must not be sent to a customer.
+  issuable: boolean;
+  notice?: string;
 };
 
 function pct(cents: number, rateBps: number): number {
@@ -163,8 +168,8 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue)
 }
 
 export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
-  if (!["ON", "AB", "BC"].includes(input.province)) {
-    return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER };
+  if (!["ON", "AB", "BC", "QC"].includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
+    return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `${input.province} is not open for quoting.` };
   }
   const providers: ProviderKey[] = input.mode === "compare" ? ["bell", "rogers"] : [input.mode];
   const quotes = providers.map((p) => quoteProvider(p, input, cat));
@@ -173,7 +178,12 @@ export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
     const [b, r] = quotes;
     cheaper = b.monthlyTotalCents === r.monthlyTotalCents ? "tie" : b.monthlyTotalCents < r.monthlyTotalCents ? "bell" : "rogers";
   }
-  return { province: input.province, quotes, cheaper, disclaimer: QUOTE_DISCLAIMER };
+  const taxConfirmed = cat.taxRates.some((t) => t.province === input.province && t.confirmed) && cat.settings.priceTaxTreatmentConfirmed;
+  const issuable = taxConfirmed && quotes.every((q) => q.errors.length === 0 && q.lines.length > 0);
+  return {
+    province: input.province, quotes, cheaper, disclaimer: QUOTE_DISCLAIMER, issuable,
+    notice: taxConfirmed ? undefined : "Taxes for this province must be confirmed by an administrator before a quote can be issued to a customer.",
+  };
 }
 
 // Human-facing reference, e.g. WQ-2026-000123. The numeric part comes from a

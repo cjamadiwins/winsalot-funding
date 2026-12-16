@@ -63,7 +63,7 @@ export function ProvinceFocus() {
             p.status === "initial" ? "bg-emerald-100 text-emerald-800" : p.status === "planned" ? "bg-slate-100 text-slate-700" : "bg-rose-50 text-rose-700 line-through"
           }`}
         >
-          {p.name} {p.status === "initial" ? "- initial campaign" : p.status === "planned" ? "- planned" : "- excluded"}
+          {p.name} {p.status === "initial" ? "- initial campaign" : p.status === "planned" ? "- planned" : p.status === "standby" ? "- on standby" : "- excluded"}
         </span>
       ))}
     </div>
