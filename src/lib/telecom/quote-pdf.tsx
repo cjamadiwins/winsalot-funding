@@ -1,0 +1,103 @@
+import "server-only";
+import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
+import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
+import { TELECOM_LOGO_ASSETS } from "./config";
+import type { QuoteDocument, QuoteDocProvider } from "./quote-document";
+
+// Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
+// section carries its own accent colour and its logo ONLY when an approved
+// logo asset has been configured (otherwise a coloured name bar).
+const s = StyleSheet.create({
+  page: { padding: 40, paddingBottom: 64, fontSize: 9.5, fontFamily: "Helvetica", color: "#1e293b" },
+  header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 14 },
+  brandRow: { flexDirection: "row", alignItems: "center" },
+  logo: { width: 34, height: 34, marginRight: 8 },
+  brand: { fontSize: 16, fontWeight: 700, color: "#1e3a8a" },
+  title: { fontSize: 16, fontWeight: 700, textAlign: "right" },
+  meta: { fontSize: 8.5, color: "#475569", textAlign: "right", marginTop: 2 },
+  banner: { backgroundColor: "#fef3c7", borderWidth: 1, borderColor: "#f59e0b", padding: 6, marginBottom: 10, fontSize: 8.5, color: "#92400e" },
+  sectionTitle: { fontSize: 11, fontWeight: 700, color: "#1e3a8a", marginTop: 10, marginBottom: 5, borderBottomWidth: 1, borderBottomColor: "#dbeafe", paddingBottom: 3 },
+  grid: { flexDirection: "row", flexWrap: "wrap" },
+  field: { width: "50%", marginBottom: 5, paddingRight: 8 },
+  label: { fontSize: 7.5, color: "#94a3b8" },
+  value: { fontSize: 9.5, marginTop: 1 },
+  provBar: { flexDirection: "row", alignItems: "center", padding: 6, marginTop: 10 },
+  provName: { fontSize: 12, fontWeight: 700, color: "#ffffff" },
+  provLogo: { height: 22, marginRight: 8 },
+  row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
+  total: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderTopWidth: 1, borderTopColor: "#cbd5e1", marginTop: 3, fontWeight: 700 },
+  small: { fontSize: 8, color: "#475569", lineHeight: 1.4, marginTop: 3 },
+  footer: { position: "absolute", bottom: 22, left: 40, right: 40, textAlign: "center", fontSize: 7, color: "#94a3b8", borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 5 },
+});
+
+function Provider({ p }: { p: QuoteDocProvider }) {
+  const asset = TELECOM_LOGO_ASSETS[p.provider];
+  return (
+    <View wrap={false}>
+      <View style={[s.provBar, { backgroundColor: p.accent }]}>
+        {/* react-pdf Image takes a src; only rendered once approved artwork exists */}
+        {/* eslint-disable-next-line jsx-a11y/alt-text */}
+        {asset ? <Image src={asset} style={s.provLogo} /> : null}
+        <Text style={s.provName}>{p.providerName}</Text>
+      </View>
+      {p.internetRows.map((r) => (
+        <View key={r.label} style={s.row}><Text>{r.label}</Text><Text>{r.value}</Text></View>
+      ))}
+      {p.lines.map((l) => (
+        <View key={l.label} style={s.row}><Text>{l.label} x {l.qty}</Text><Text>{l.total}</Text></View>
+      ))}
+      {p.discounts.map((d) => (
+        <View key={d.label} style={s.row}><Text>{d.label}</Text><Text>{d.amount}</Text></View>
+      ))}
+      {p.taxes.map((t) => (
+        <View key={t.name} style={s.row}><Text>{t.name}</Text><Text>{t.amount}</Text></View>
+      ))}
+      <View style={s.total}><Text>Monthly total (incl. tax)</Text><Text>{p.monthlyTotal}</Text></View>
+      <Text style={s.small}>{p.term}</Text>
+      {p.credits.map((c) => <Text key={c.text} style={s.small}>{c.text}</Text>)}
+      {p.savingsText ? <Text style={s.small}>{p.savingsText}</Text> : null}
+      {p.notes.map((n) => <Text key={n} style={s.small}>Note: {n}</Text>)}
+    </View>
+  );
+}
+
+export function QuotePdf({ doc }: { doc: QuoteDocument }) {
+  const c = doc.customer;
+  return (
+    <Document title={`Quotation ${doc.ref}`} author="Winsalot Corp.">
+      <Page size="LETTER" style={s.page}>
+        <View style={s.header}>
+          <View style={s.brandRow}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text */}
+            <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
+            <Text style={s.brand}>Winsalot Corp.</Text>
+          </View>
+          <View>
+            <Text style={s.title}>Business Quotation</Text>
+            <Text style={s.meta}>{doc.ref}</Text>
+            <Text style={s.meta}>Issued {doc.issuedOn}{doc.validUntil ? ` - valid until ${doc.validUntil}` : ""}</Text>
+          </View>
+        </View>
+        {doc.isPreview ? <Text style={s.banner}>PREVIEW - NOT FOR ISSUE. {doc.previewReason}</Text> : null}
+
+        <Text style={s.sectionTitle}>Prepared for</Text>
+        <View style={s.grid}>
+          {[["Business", c.businessName], ["Contact", c.contactName], ["Email", c.email], ["Phone", c.phone], ["Service address", `${c.serviceAddress}${c.city ? `, ${c.city}` : ""}`], ["Province", doc.province]].map(([l, v]) => (
+            <View key={l} style={s.field}><Text style={s.label}>{l}</Text><Text style={s.value}>{v}</Text></View>
+          ))}
+        </View>
+
+        <Text style={s.sectionTitle}>{doc.providers.length > 1 ? "Your options" : "Your quotation"}</Text>
+        {doc.providers.map((p) => <Provider key={p.provider} p={p} />)}
+        {doc.comparison ? <Text style={[s.small, { marginTop: 8, fontWeight: 700 }]}>{doc.comparison}</Text> : null}
+
+        <Text style={[s.small, { marginTop: 14 }]}>{doc.disclaimer}</Text>
+        <Text style={s.footer} fixed>{doc.dealerNotice}</Text>
+      </Page>
+    </Document>
+  );
+}
+
+export async function renderQuotePdf(doc: QuoteDocument): Promise<Buffer> {
+  return renderToBuffer(<QuotePdf doc={doc} />);
+}

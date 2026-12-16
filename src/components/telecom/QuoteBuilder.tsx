@@ -17,6 +17,33 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
     rogers: { internetId: null, mobileLines: [], landlineQty: 0 },
   });
   const [bill, setBill] = useState("");
+  const [customer, setCustomer] = useState({ businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
+  const [busy, setBusy] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  async function downloadPdf() {
+    setBusy(true);
+    setPdfError(null);
+    try {
+      const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
+      const res = await fetch("/telecom/quotes/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ province, mode, selections: sel, customer, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }),
+      });
+      if (!res.ok) throw new Error("The PDF could not be created.");
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "winsalot-quotation.pdf";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setPdfError(e instanceof Error ? e.message : "The PDF could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const providers: ProviderKey[] = mode === "compare" ? ["bell", "rogers"] : [mode];
   const update = (p: ProviderKey, patch: Partial<ProviderSelection>) => setSel((s) => ({ ...s, [p]: { ...s[p], ...patch } }));
@@ -133,6 +160,30 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
       </div>
 
       {result.cheaper && result.cheaper !== "tie" && <p className="text-sm font-medium">Lower monthly total: {TELECOM_PROVIDERS[result.cheaper].name}</p>}
+      <section className="rounded-xl border bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-slate-800">Customer details</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {([
+            ["businessName", "Business name"], ["contactName", "Contact name"], ["email", "Email"],
+            ["phone", "Phone"], ["serviceAddress", "Service address"], ["city", "City"],
+          ] as const).map(([k, label]) => (
+            <label key={k} className="text-sm">
+              <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
+              <input value={customer[k]} onChange={(e) => setCustomer((c) => ({ ...c, [k]: e.target.value }))} className="w-full rounded-md border px-2 py-1.5" />
+            </label>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={downloadPdf} disabled={busy} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+            {busy ? "Preparing PDF..." : result.issuable ? "Download PDF" : "Download preview PDF"}
+          </button>
+          <button type="button" disabled title="Available once the telecom database tables are approved and applied" className="rounded-md border px-3 py-1.5 text-sm font-medium text-slate-400">
+            Email quote to customer
+          </button>
+          <span className="text-xs text-slate-500">Emailing, sent/opened tracking and follow-ups switch on with the telecom database tables.</span>
+        </div>
+        {pdfError && <p className="mt-2 text-xs text-red-700">{pdfError}</p>}
+      </section>
       {result.notice && <p className="text-xs font-medium text-amber-800">{result.notice}</p>}
       {!result.issuable && <p className="text-xs text-amber-800">Preview only - this quote cannot be issued to a customer yet.</p>}
       <p className="text-xs text-slate-500">{result.disclaimer}</p>

@@ -2,6 +2,7 @@ import ProviderLogo from "@/components/telecom/ProviderLogo";
 import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { TELECOM_PARTNER_NAME, parseProviderFilter } from "@/lib/telecom/config";
 import { MOCK_SUBMISSIONS } from "@/lib/telecom/mock-data";
+import { REFERRAL_MILESTONES, REFERRAL_MILESTONE_LABELS } from "@/lib/telecom/submission";
 
 const LABEL: Record<string, string> = {
   draft: "Draft", pending_approval: "Awaiting admin approval", approved: "Approved", sent: "Sent to partner", rejected: "Rejected", partner_responded: "Partner responded",
@@ -14,10 +15,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     <>
       <PageHeader title="Partner Submissions" subtitle={`Submit to ${TELECOM_PARTNER_NAME} · admin approval required · sample data`} />
       <FilterNote filter={filter} />
-      <p className="mb-4 text-xs text-slate-600">A submission needs recorded customer consent, the quotation PDF and admin approval before anything is emailed. Duplicate customers are blocked per provider.</p>
+      <p className="mb-4 text-xs text-slate-600">A submission needs recorded customer consent, the quotation PDF and admin approval before anything is emailed. Duplicate customers are blocked per provider. After sending, the sale confirmation, installation and commission payment dates are recorded in order.</p>
       <div className="overflow-x-auto rounded-xl border bg-white">
         <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500"><tr><th className="px-4 py-2">Ref</th><th className="px-4 py-2">Provider</th><th className="px-4 py-2">Business</th><th className="px-4 py-2">City</th><th className="px-4 py-2">Quote</th><th className="px-4 py-2">Status</th></tr></thead>
+          <thead className="text-xs uppercase text-slate-500"><tr><th className="px-4 py-2">Ref</th><th className="px-4 py-2">Provider</th><th className="px-4 py-2">Business</th><th className="px-4 py-2">City</th><th className="px-4 py-2">Quote</th><th className="px-4 py-2">Status</th>{REFERRAL_MILESTONES.map((m) => <th key={m} className="px-4 py-2">{REFERRAL_MILESTONE_LABELS[m]}</th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.ref} className="border-t">
@@ -27,6 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 <td className="px-4 py-2">{r.city}</td>
                 <td className="px-4 py-2 font-mono text-xs">{r.quoteRef}</td>
                 <td className="px-4 py-2">{LABEL[r.status]}</td>
+                {REFERRAL_MILESTONES.map((m) => <td key={m} className="px-4 py-2 text-xs tabular-nums">{r.milestones[m] ?? "-"}</td>)}
               </tr>
             ))}
           </tbody>
