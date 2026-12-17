@@ -190,9 +190,12 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit to be confirmed.`);
   q.appliedCreditsCents = q.credits.filter((c) => c.applied).reduce((s, c) => s + c.cents, 0);
 
-  // Term: only report when every line's term is confirmed and they agree.
-  const terms = added.filter((a) => a.item.termConfirmed && a.item.termMonths != null).map((a) => a.item.termMonths as number);
-  const unconfirmedTerm = added.some((a) => !a.item.termConfirmed);
+  // Term: the commitment belongs to the internet service. With internet in the
+  // quote only the internet lines set the term (mobility has none); otherwise
+  // every line that carries a term must agree.
+  const termSource = added.some((a) => a.item.kind === "internet") ? added.filter((a) => a.item.kind === "internet") : added;
+  const terms = termSource.filter((a) => a.item.termConfirmed && a.item.termMonths != null).map((a) => a.item.termMonths as number);
+  const unconfirmedTerm = termSource.some((a) => !a.item.termConfirmed);
   if (terms.length > 0 && !unconfirmedTerm && new Set(terms).size === 1) q.termMonths = terms[0];
 
   if (input.currentMonthlyBillCents != null && q.errors.length === 0) q.monthlySavingsCents = input.currentMonthlyBillCents - q.monthlyTotalCents;

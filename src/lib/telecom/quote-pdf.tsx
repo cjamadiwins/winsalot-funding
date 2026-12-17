@@ -97,7 +97,7 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           <View style={s.total}><Text>One-time total (incl. tax)</Text><Text>{p.oneTime.total}</Text></View>
         </View>
       ) : null}
-      <Text style={s.small}>{p.term}</Text>
+      {p.term ? <Text style={s.small}>{p.term}</Text> : null}
       {p.credits.map((c) => <Text key={c.text} style={s.small}>{c.text}</Text>)}
       {(p.promotions ?? []).map((n) => <Text key={n.id} style={s.small}>{n.detail}</Text>)}
       {p.savingsText ? <Text style={s.small}>{p.savingsText}</Text> : null}

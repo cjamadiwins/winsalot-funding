@@ -3,7 +3,7 @@
 // and in the PDF can never disagree. Prices always come from the quote engine
 // run against the catalogue - never from client-supplied numbers.
 import { formatCents, itemsFor, type Catalogue, type ProviderKey, type ProvinceCode } from "./catalogue";
-import { buildQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
+import { buildQuote, type ProviderQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
 import { TELECOM_BRAND_LINES, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
 import { applicablePromotions, creditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
@@ -87,6 +87,16 @@ function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+// "36-month term" for a quote with a commitment; with other services alongside
+// it, the commitment is stated to apply to the internet service only. Mobility-only
+// quotes carry no term at all (empty string).
+function quoteTermText(q: ProviderQuote): string {
+  if (!q.termMonths) return "";
+  const hasInternet = q.lines.some((l) => l.kind === "internet");
+  const hasOther = q.lines.some((l) => l.kind !== "internet");
+  return `${q.termMonths}-month term${hasInternet && hasOther ? " (internet service only)" : ""}`;
+}
+
 export function buildQuoteDocument(args: {
   ref: string;
   issuedOn: string;
@@ -159,7 +169,7 @@ export function buildQuoteDocument(args: {
       credits: q.credits.map((c) => ({ text: `${c.label}: ${formatCents(c.cents)}${c.month === 2 ? " - applied to your second invoice" : c.month ? ` (month ${c.month})` : ""}${c.applied ? "" : " - not applied until confirmed"}`, applied: c.applied })),
       savingsText:
         q.monthlySavingsCents == null ? null : `${q.monthlySavingsCents >= 0 ? "Saves" : "Costs"} ${formatCents(Math.abs(q.monthlySavingsCents))} per month compared with your current bill`,
-      term: `${q.termMonths ?? TELECOM_CONTRACT_TERM_MONTHS}-month term`,
+      term: quoteTermText(q),
       // The provider's promotion stands in for the "sign-up credit to be confirmed" note.
       notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit to be confirmed/.test(w)) : q.warnings,
       errors: q.errors,
@@ -229,6 +239,14 @@ function optionTitle(p: QuoteDocProvider): string {
   return `${p.providerName} - Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` (${p.optionLabel})` : ""}`;
 }
 
+// Title Case subject naming the provider(s) actually quoted; the unique
+// quotation reference is kept, e.g. "Your Bell & Rogers Business Quotation WQ-2026-000001".
+export function quoteEmailSubject(doc: Pick<QuoteDocument, "ref" | "providers">): string {
+  const keys = new Set(doc.providers.map((p) => p.provider));
+  const who = keys.has("bell") && keys.has("rogers") ? "Bell & Rogers" : keys.has("rogers") ? "Rogers" : "Bell";
+  return `Your ${who} Business Quotation ${doc.ref}`;
+}
+
 // Plain-text email body (also the plain-text part of the HTML email).
 export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts: { unsubscribeUrl?: string } = {}): { subject: string; body: string } {
   const names = doc.providers.map((p) => p.providerName).join(" and ");
@@ -241,7 +259,7 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     "",
     ...(doc.alternativesNote ? [doc.alternativesNote, ""] : []),
     ...doc.providers.flatMap((p) => [
-      `${optionTitle(p)}: ${p.monthlyTotal} per month including tax (${p.term})${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`,
+      `${optionTitle(p)}: ${p.monthlyTotal} per month including tax${p.term ? ` (${p.term})` : ""}${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`,
       ...(p.benefits ? [`  ${p.benefits.heading}:`, ...p.benefits.items.map((i) => `  - ${i.label} - ${i.strike ? `${i.strike} ` : ""}${i.value}`)] : []),
     ]),
     ...(doc.comparison ? ["", doc.comparison] : []),
@@ -258,7 +276,7 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     doc.dealerNotice,
     ...(opts.unsubscribeUrl ? ["", `To stop receiving emails from us, unsubscribe: ${opts.unsubscribeUrl}`] : []),
   ];
-  return { subject: `Your business internet quotation ${doc.ref}`, body: lines.join("\n") };
+  return { subject: quoteEmailSubject(doc), body: lines.join("\n") };
 }
 
 const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -284,7 +302,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
 <img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.providerName)}" height="32" style="height:32px;display:block;margin-bottom:8px">
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (incl. tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
-${benefits}${oneTime}<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>${promos}</div>`;
+${benefits}${oneTime}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
