@@ -140,17 +140,17 @@ describe("Rogers Mobility is nationwide (SK and MB included)", () => {
     });
   }
   for (const prov of ["SK", "MB"] as const) {
-    it(`${prov}: bundled internet plus cellphone, no modem/installation promise anywhere`, () => {
+    it(`${prov}: bundled internet plus cellphone, modem/installation benefit shown (confirmed by user)`, () => {
       const input = { province: prov, mode: "rogers" as const, asOf: AS_OF, selections: { rogers: { internetId: "rogers-w-300-3y-bundle", mobileLines: [{ planId: "rogers-mobile-55", qty: 1 }], layout: "combined" as const } } };
       const q = buildQuote(input, MOCK_CATALOGUE).quotes[0];
       expect(q.errors).toEqual([]);
       expect(q.lines.map((l) => [l.kind, l.totalCents])).toEqual([["internet", 7000], ["mobility", 5500]]);
       expect(q.discounts).toEqual([]);
       const d = buildQuoteDocument({ ref: "WQ-T", issuedOn: AS_OF, validityDays: 30, customer, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS, input });
-      expect(d.providers[0].benefits).toBeUndefined();
+      expect(d.providers[0].benefits?.items.map((i) => i.label)).toEqual(["Modem included", "Professional installation"]);
       const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
       const text = buildQuoteEmailText(d, "A").body;
-      for (const out of [html, text]) { expect(out).not.toMatch(/Modem included|Professional installation|FREE/); }
+      for (const out of [html, text]) { expect(out).toMatch(/Modem included/); expect(out).toMatch(/Professional installation/); }
     });
   }
   it("standalone mobility quote carries no 36-month text; Ontario internet keeps its modem/installation block", () => {
