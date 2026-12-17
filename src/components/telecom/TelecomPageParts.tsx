@@ -60,10 +60,10 @@ export function ProvinceFocus() {
         <span
           key={p.code}
           className={`rounded-full px-3 py-1 text-xs font-semibold ${
-            p.status === "initial" ? "bg-emerald-100 text-emerald-800" : p.status === "planned" ? "bg-slate-100 text-slate-700" : "bg-rose-50 text-rose-700 line-through"
+            p.status === "active" || p.status === "initial" ? "bg-emerald-100 text-emerald-800" : p.status === "planned" ? "bg-slate-100 text-slate-700" : "bg-rose-50 text-rose-700 line-through"
           }`}
         >
-          {p.name} {p.status === "initial" ? "- initial campaign" : p.status === "planned" ? "- planned" : p.status === "standby" ? "- on standby" : "- excluded"}
+          {p.name} {p.status === "active" ? "- active" : p.status === "initial" ? "- initial campaign" : p.status === "planned" ? "- planned" : p.status === "standby" ? "- on standby" : "- excluded"}
         </span>
       ))}
     </div>

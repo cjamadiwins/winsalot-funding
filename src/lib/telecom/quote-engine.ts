@@ -1,5 +1,6 @@
 import {
-  formatCents,
+  isOffered,
+  providerAvailableIn,
   type Catalogue,
   type CatalogueItem,
   type ProviderKey,
@@ -22,8 +23,23 @@ export const QUOTE_DISCLAIMER =
 
 export type QuoteMode = "bell" | "rogers" | "compare";
 
+export type QuoteLayout = "separate" | "combined";
+
+// Hard cap on options per quotation so a "select all" can never produce an
+// unreadable document or an oversized stored record.
+export const MAX_QUOTE_OPTIONS = 40;
+
 export type ProviderSelection = {
+  // Legacy single internet package; merged into internetIds.
   internetId?: string | null;
+  // Several internet packages. They are ALTERNATIVES: each one is quoted as
+  // its own option and their monthly prices are never added together.
+  internetIds?: string[];
+  // "separate" (default for multi-package quotes in the builder): every
+  // selected package/plan is its own option. "combined": add-ons (mobility,
+  // landline) are added to each selected internet package. Default "combined"
+  // keeps the earlier single-bundle behaviour.
+  layout?: QuoteLayout;
   mobileLines?: { planId: string; qty: number }[];
   landlineQty?: number;
 };
@@ -51,7 +67,15 @@ export type QuoteCredit = { label: string; cents: number; month: number | null; 
 
 export type ProviderQuote = {
   provider: ProviderKey;
+  // Short name of this option, e.g. "Internet 1.5 Gbps + Landline x2".
+  optionLabel: string;
+  // The internet package in this option (null for mobility/landline-only).
+  internetId: string | null;
   lines: QuoteLine[];
+  // One-time charges (installation etc.) - only what the catalogue states.
+  oneTimeLines: { label: string; qty: number; cents: number }[];
+  oneTimeTaxes: { name: string; cents: number }[];
+  oneTimeTotalCents: number; // tax included; 0 when the catalogue has none
   discounts: { label: string; cents: number }[];
   subtotalCents: number; // after discounts, before tax
   taxes: { name: string; cents: number }[];
@@ -77,16 +101,17 @@ export type QuoteResult = {
   // is not issuable may be previewed but must not be sent to a customer.
   issuable: boolean;
   notice?: string;
+  // Present when a selection was larger than MAX_QUOTE_OPTIONS.
+  truncated?: boolean;
 };
 
 function pct(cents: number, rateBps: number): number {
   return Math.round((cents * rateBps) / 10000);
 }
 
-function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue): ProviderQuote {
-  const sel = input.selections[provider] ?? {};
+function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue, sel: ProviderSelection): ProviderQuote {
   const q: ProviderQuote = {
-    provider, lines: [], discounts: [], subtotalCents: 0, taxes: [], taxCents: 0, monthlyTotalCents: 0,
+    provider, optionLabel: "", internetId: null, lines: [], oneTimeLines: [], oneTimeTaxes: [], oneTimeTotalCents: 0, discounts: [], subtotalCents: 0, taxes: [], taxCents: 0, monthlyTotalCents: 0,
     credits: [], appliedCreditsCents: 0, monthlySavingsCents: null, termMonths: null, warnings: [], errors: [],
   };
   const byId = new Map(cat.items.map((i) => [i.id, i]));
@@ -98,14 +123,15 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue)
     if (!item.active) { q.errors.push(`${item.name} is not currently offered.`); return null; }
     if (item.promoExpires && item.promoExpires < input.asOf) { q.errors.push(`${item.name}: promotion expired ${item.promoExpires}.`); return null; }
     if (!item.provinces.includes(input.province)) { q.errors.push(`${item.name} is not available in ${input.province}.`); return null; }
+    if (!isOffered(item)) { q.errors.push(`${item.name} is not offered: its pricing and availability are not yet confirmed.`); return null; }
     if (!item.provincesConfirmed) q.warnings.push(`${item.name}: provincial availability is not yet confirmed.`);
     q.lines.push({ itemId: item.id, label: item.name, kind: item.kind, qty, unitCents: item.monthlyCents, totalCents: item.monthlyCents * qty });
-    if (item.installFeeCents != null) q.warnings.push(`${item.name}: installation fee ${formatCents(item.installFeeCents)} is not included in the monthly price.`);
+    if (item.installFeeCents != null && item.installFeeCents > 0) q.oneTimeLines.push({ label: `${item.name} - installation`, qty, cents: item.installFeeCents * qty });
     return item;
   }
 
   const added: { item: CatalogueItem; qty: number }[] = [];
-  if (sel.internetId) { const it = addLine(sel.internetId, 1); if (it) added.push({ item: it, qty: 1 }); }
+  if (sel.internetId) { const it = addLine(sel.internetId, 1); if (it) { added.push({ item: it, qty: 1 }); q.internetId = it.id; } }
   for (const m of sel.mobileLines ?? []) { if (m.qty === 0) continue; const it = addLine(m.planId, m.qty); if (it) added.push({ item: it, qty: m.qty }); }
   if (sel.landlineQty && sel.landlineQty > 0) {
     const landline = cat.items.find((i) => i.provider === provider && i.kind === "landline" && i.active);
@@ -145,6 +171,14 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue)
   if (!cat.settings.priceTaxTreatmentConfirmed) q.warnings.push("Whether the supplied prices include tax is not confirmed; treated as before tax.");
   q.monthlyTotalCents = q.subtotalCents + q.taxCents;
 
+  // One-time charges, taxed with the same province rates. Nothing is invented:
+  // only a catalogue installFeeCents ever creates a one-time line.
+  const oneTime = q.oneTimeLines.reduce((sum, l) => sum + l.cents, 0);
+  if (oneTime > 0) {
+    if (rate && cat.settings.priceTaxTreatment !== "inclusive") q.oneTimeTaxes = rate.components.map((c) => ({ name: c.name, cents: pct(oneTime, c.rateBps) }));
+    q.oneTimeTotalCents = oneTime + q.oneTimeTaxes.reduce((sum, t) => sum + t.cents, 0);
+  }
+
   // Credits: only when confirmed.
   for (const a of added) {
     const it = a.item;
@@ -163,25 +197,60 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue)
 
   if (input.currentMonthlyBillCents != null && q.errors.length === 0) q.monthlySavingsCents = input.currentMonthlyBillCents - q.monthlyTotalCents;
 
+  q.optionLabel = q.lines.map((l) => (l.qty > 1 ? `${l.label} x${l.qty}` : l.label)).join(" + ");
   q.warnings = [...new Set(q.warnings)];
   return q;
+}
+
+// Turns one provider's selection into the list of options to price. Options
+// are ALTERNATIVES - the engine never sums prices across options.
+//  - combined: one option per internet package, each carrying every selected
+//    add-on (mobility lines, landlines); add-ons only when no internet chosen.
+//  - separate: every internet package, every mobility plan and the landline
+//    is its own option (each with its own quantity).
+export function expandOptions(sel: ProviderSelection, cat: Catalogue): ProviderSelection[] {
+  void cat;
+  const internetIds = [...new Set([...(sel.internetIds ?? []), ...(sel.internetId ? [sel.internetId] : [])])];
+  const mobile = (sel.mobileLines ?? []).filter((m) => m.qty > 0);
+  const landline = sel.landlineQty && sel.landlineQty > 0 ? sel.landlineQty : 0;
+  if (sel.layout === "separate") {
+    const opts: ProviderSelection[] = [
+      ...internetIds.map((id) => ({ internetId: id })),
+      ...mobile.map((m) => ({ mobileLines: [m] })),
+      ...(landline ? [{ landlineQty: landline }] : []),
+    ];
+    return opts.length ? opts : [{}];
+  }
+  const addOns = { mobileLines: mobile, landlineQty: landline };
+  if (internetIds.length === 0) return [addOns];
+  return internetIds.map((id) => ({ internetId: id, ...addOns }));
 }
 
 export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
   if (!["ON", "AB", "BC", "QC"].includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
     return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `${input.province} is not open for quoting.` };
   }
-  const providers: ProviderKey[] = input.mode === "compare" ? ["bell", "rogers"] : [input.mode];
-  const quotes = providers.map((p) => quoteProvider(p, input, cat));
+  // Side by side: only providers that have something quotable in this province
+  // (e.g. no confirmed Rogers plan in Alberta -> a Bell quotation only).
+  const providers: ProviderKey[] =
+    input.mode === "compare" ? (["bell", "rogers"] as ProviderKey[]).filter((p) => providerAvailableIn(cat, p, input.province, input.asOf)) : [input.mode];
+  if (providers.length === 0) return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `No plans are available to quote in ${input.province}.` };
+  let truncated = false;
+  const quotes = providers.flatMap((p) => {
+    const options = expandOptions(input.selections[p] ?? {}, cat);
+    if (options.length > MAX_QUOTE_OPTIONS) truncated = true;
+    return options.slice(0, MAX_QUOTE_OPTIONS).map((sel) => quoteProvider(p, input, cat, sel));
+  });
   let cheaper: QuoteResult["cheaper"] = null;
-  if (quotes.length === 2 && quotes.every((q) => q.errors.length === 0)) {
+  // A cheaper-provider verdict only makes sense for exactly one option each.
+  if (quotes.length === 2 && quotes[0].provider !== quotes[1].provider && quotes.every((q) => q.errors.length === 0)) {
     const [b, r] = quotes;
     cheaper = b.monthlyTotalCents === r.monthlyTotalCents ? "tie" : b.monthlyTotalCents < r.monthlyTotalCents ? "bell" : "rogers";
   }
   const taxConfirmed = cat.taxRates.some((t) => t.province === input.province && t.confirmed) && cat.settings.priceTaxTreatmentConfirmed;
   const issuable = taxConfirmed && quotes.every((q) => q.errors.length === 0 && q.lines.length > 0);
   return {
-    province: input.province, quotes, cheaper, disclaimer: QUOTE_DISCLAIMER, issuable,
+    province: input.province, quotes, cheaper, disclaimer: QUOTE_DISCLAIMER, issuable, ...(truncated ? { truncated } : {}),
     notice: taxConfirmed ? undefined : "Taxes for this province must be confirmed by an administrator before a quote can be issued to a customer.",
   };
 }

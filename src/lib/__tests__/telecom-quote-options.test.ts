@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest";
+import { itemsFor, MOCK_CATALOGUE, type Catalogue } from "../telecom/catalogue";
+import { DEFAULT_PROMOTIONS } from "../telecom/promotions";
+import { ALTERNATIVES_NOTE, buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote } from "../telecom/quote-document";
+import { buildQuote, expandOptions, MAX_QUOTE_OPTIONS, type ProviderSelection, type QuoteMode } from "../telecom/quote-engine";
+import { renderQuotePdf } from "../telecom/quote-pdf";
+import { parseQuoteBody } from "../telecom/quote-request";
+import { TELECOM_BRAND_LINES } from "../telecom/config";
+import { resendQuote, type Actor, type QuoteRow, type TelecomRepo } from "../telecom/workflow";
+
+const ASOF = "2026-12-17";
+const cust = { businessName: "Test Bakery Ltd.", contactName: "Pat Tester", email: "pat@test-bakery.invalid", phone: "", serviceAddress: "1 Test St", city: "Toronto" };
+const q = (province: "ON" | "AB" | "BC", mode: QuoteMode, selections: { bell?: ProviderSelection; rogers?: ProviderSelection }, cat: Catalogue = MOCK_CATALOGUE) =>
+  buildQuote({ province, mode, selections, asOf: ASOF }, cat);
+const doc = (mode: QuoteMode, selections: { bell?: ProviderSelection; rogers?: ProviderSelection }, province: "ON" | "AB" | "BC" = "ON") =>
+  buildQuoteDocument({ ref: "WQ-2026-000001", issuedOn: ASOF, validityDays: 30, customer: cust, input: { province, mode, selections, asOf: ASOF }, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS });
+
+const bellNet = itemsFor(MOCK_CATALOGUE, "bell", "internet", "ON", ASOF);
+
+describe("alternative packages are options, never one summed total", () => {
+  it("separate layout: one option per package, each priced on its own", () => {
+    const r = q("ON", "bell", { bell: { internetIds: ["bell-on-50", "bell-on-100", "bell-on-1500"], layout: "separate" } });
+    expect(r.quotes).toHaveLength(3);
+    expect(r.quotes.map((x) => x.subtotalCents)).toEqual([5995, 6495, 7495]);
+    expect(r.quotes.every((x) => x.lines.length === 1)).toBe(true);
+  });
+  it("combined layout: internet packages stay alternatives, add-ons are added to each", () => {
+    const r = q("ON", "bell", { bell: { internetIds: ["bell-on-50", "bell-on-100"], landlineQty: 2, layout: "combined" } });
+    expect(r.quotes).toHaveLength(2);
+    expect(r.quotes.map((x) => x.subtotalCents)).toEqual([5995 + 2 * 2871, 6495 + 2 * 2871]);
+  });
+  it("select-all across Bell ON: every internet package plus landline, none summed", () => {
+    const ids = bellNet.map((i) => i.id);
+    const r = q("ON", "bell", { bell: { internetIds: ids, landlineQty: 1, layout: "separate" } });
+    expect(r.quotes).toHaveLength(ids.length + 1);
+    const total = r.quotes.reduce((s, x) => s + x.subtotalCents, 0);
+    expect(r.quotes.every((x) => x.subtotalCents < total)).toBe(true);
+    expect(r.cheaper).toBeNull();
+  });
+  it("legacy single internetId still gives one combined quote", () => {
+    const r = q("ON", "bell", { bell: { internetId: "bell-on-100", landlineQty: 1 } });
+    expect(r.quotes).toHaveLength(1);
+    expect(r.quotes[0].subtotalCents).toBe(6495 + 2871);
+  });
+  it("caps the number of options", () => {
+    const sel: ProviderSelection = { internetIds: Array.from({ length: 60 }, () => "bell-on-100"), layout: "separate" };
+    expect(expandOptions(sel, MOCK_CATALOGUE).length).toBe(1); // duplicates collapse
+    const r = q("ON", "bell", { bell: { internetIds: bellNet.map((i) => i.id), mobileLines: [], landlineQty: 1, layout: "separate" } });
+    expect(r.quotes.length).toBeLessThanOrEqual(MAX_QUOTE_OPTIONS);
+  });
+});
+
+describe("Rogers mobility, landlines and quantities", () => {
+  it("prices mobility lines by quantity with Ontario HST", () => {
+    const r = q("ON", "rogers", { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 3 }, { planId: "rogers-mobile-55", qty: 2 }], layout: "combined" } });
+    expect(r.quotes).toHaveLength(1);
+    expect(r.quotes[0].subtotalCents).toBe(3 * 4000 + 2 * 5500);
+    expect(r.quotes[0].taxCents).toBe(Math.round(23000 * 0.13));
+  });
+  it("separate layout: each mobility plan is its own option with its own quantity", () => {
+    const r = q("ON", "rogers", { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 3 }, { planId: "rogers-mobile-65", qty: 1 }], layout: "separate" } });
+    expect(r.quotes.map((x) => x.subtotalCents)).toEqual([12000, 6500]);
+  });
+  it("mobility is available in Alberta (GST only); Rogers internet is not", () => {
+    const ab = q("AB", "rogers", { rogers: { mobileLines: [{ planId: "rogers-mobile-55", qty: 1 }] } });
+    expect(ab.quotes[0].errors).toEqual([]);
+    expect(ab.quotes[0].taxCents).toBe(275);
+    expect(q("AB", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].errors.length).toBeGreaterThan(0);
+  });
+  it("Rogers $10 internet+mobility discount applies only in a combined option", () => {
+    const comb = q("ON", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"], mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }], layout: "combined" } });
+    expect(comb.quotes[0].discounts.length).toBe(1);
+    const sep = q("ON", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"], mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }], layout: "separate" } });
+    expect(sep.quotes.every((x) => x.discounts.length === 0)).toBe(true);
+  });
+  it("one-time charges come only from catalogue install fees, taxed and shown separately", () => {
+    const none = q("ON", "bell", { bell: { internetIds: ["bell-on-100"] } });
+    expect(none.quotes[0].oneTimeTotalCents).toBe(0);
+    const cat: Catalogue = { ...MOCK_CATALOGUE, items: MOCK_CATALOGUE.items.map((i) => (i.id === "bell-landline" ? { ...i, installFeeCents: 5000 } : i)) };
+    const r = q("ON", "bell", { bell: { landlineQty: 2 } }, cat);
+    expect(r.quotes[0].oneTimeTotalCents).toBe(11300); // 2 x $50 + 13% HST
+    expect(r.quotes[0].monthlyTotalCents).toBe(Math.round(2 * 2871 * 1.13));
+    const d = buildQuoteDocument({ ref: "R", issuedOn: ASOF, validityDays: null, customer: cust, input: { province: "ON", mode: "bell", selections: { bell: { landlineQty: 2 } }, asOf: ASOF }, catalogue: cat });
+    expect(d.providers[0].oneTime?.total).toBe("$113.00");
+  });
+});
+
+describe("documents, email and PDF", () => {
+  const d = doc("compare", {
+    bell: { internetIds: ["bell-on-100", "bell-on-1500"], layout: "separate" },
+    rogers: { internetIds: ["rogers-1500-fttb", "rogers-1500-nonfttb"], mobileLines: [{ planId: "rogers-mobile-40", qty: 2 }], layout: "separate" },
+  });
+  it("labels each option and carries the alternatives note", () => {
+    expect(d.providers).toHaveLength(5);
+    expect(d.alternativesNote).toBe(ALTERNATIVES_NOTE);
+    expect(d.providers.filter((p) => p.provider === "bell").map((p) => `${p.optionIndex}/${p.optionCount}`)).toEqual(["1/2", "2/2"]);
+    expect(d.comparison).toBeNull(); // many options: no single "cheaper" verdict
+  });
+  it("$600 bill credit only on Rogers options that include internet; never Bell", () => {
+    const rogers = d.providers.filter((p) => p.provider === "rogers");
+    expect(rogers.map((p) => (p.promotions ?? []).length)).toEqual([1, 1, 0]);
+    expect(d.providers.filter((p) => p.provider === "bell").every((p) => (p.promotions ?? []).length === 0)).toBe(true);
+  });
+  it("email text and HTML show options, the note and the new brand wording", () => {
+    const t = buildQuoteEmailText(d, "Agent").body;
+    const h = buildQuoteEmailHtml(d, "Agent", { siteUrl: "https://example.test" });
+    for (const b of [t, h]) {
+      expect(b).toContain(ALTERNATIVES_NOTE);
+      expect(b).toContain("Option 2 of 2");
+      expect(b).toContain("On behalf of Sarsh Solutions, a Bell and Rogers sales partner");
+    }
+    expect(TELECOM_BRAND_LINES[0]).toBe("Winsalot Corp.");
+    expect(t).not.toMatch(/commission/i);
+  });
+  it("stores the request for revision and no commission data", () => {
+    expect(d.request?.selections.bell?.internetIds).toEqual(["bell-on-100", "bell-on-1500"]);
+    expect(JSON.stringify(d)).not.toMatch(/commission/i);
+  });
+  it("a single-option quote has no alternatives note", () => {
+    expect(doc("bell", { bell: { internetId: "bell-on-100" } }).alternativesNote).toBeUndefined();
+  });
+  it("renders a multi-option PDF", async () => {
+    const buf = await renderQuotePdf(d);
+    expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+  }, 30000);
+  it("revisionOf is recorded", () => {
+    const r = buildQuoteDocument({ ref: "WQ-2", issuedOn: ASOF, validityDays: null, customer: cust, input: { province: "ON", mode: "bell", selections: { bell: { internetId: "bell-on-100" } }, asOf: ASOF }, catalogue: MOCK_CATALOGUE, revisionOf: "WQ-1" });
+    expect(r.revisionOf).toBe("WQ-1");
+  });
+});
+
+describe("request parsing", () => {
+  it("accepts and bounds internetIds, layout and reviseOf", () => {
+    const r = parseQuoteBody({ province: "ON", mode: "bell", customer: {}, selections: { bell: { internetIds: Array.from({ length: 50 }, (_, i) => `id-${i}`), layout: "separate" } }, reviseOf: "11111111-1111-1111-1111-111111111111" });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.input.selections.bell?.internetIds).toHaveLength(20);
+      expect(r.value.input.selections.bell?.layout).toBe("separate");
+      expect(r.value.reviseOf).toBe("11111111-1111-1111-1111-111111111111");
+    }
+    const bad = parseQuoteBody({ province: "ON", mode: "bell", customer: {}, selections: { bell: { layout: "x" } }, reviseOf: "nope" });
+    if (bad.ok) { expect(bad.value.input.selections.bell?.layout).toBe("combined"); expect(bad.value.reviseOf).toBeNull(); }
+  });
+});
+
+describe("resend", () => {
+  const owner: Actor = { id: "a1", name: "Agent", level: "agent" };
+  function repoWith(status: QuoteRow["status"]) {
+    const row: QuoteRow = { id: "q1", ref: "WQ-2026-000001", document: { ...doc("bell", { bell: { internetId: "bell-on-100" } }), isPreview: false, previewReason: null }, status, createdBy: owner.id, sentAt: status === "draft" ? null : "2026-12-10T00:00:00Z", emailId: "e0", followUpsDone: 0, leadId: null };
+    const audits: { action: string }[] = [];
+    const repo = {
+      getQuote: async () => row, audit: async (e: { action: string }) => { audits.push(e); },
+      markQuoteResent: async (_id: string, p: { emailId: string }) => { row.emailId = p.emailId; },
+      countQuoteResends: async () => audits.filter((a) => a.action === "resent").length,
+    } as unknown as TelecomRepo;
+    return { row, audits, repo };
+  }
+  const base = (repo: TelecomRepo, over: Partial<Parameters<typeof resendQuote>[0]> = {}) => ({
+    repo, actor: owner, quoteId: "q1", now: "2026-12-17T10:00:00Z", render: async () => Buffer.from("pdf"),
+    checkRecipient: async () => null, unsubscribeUrl: async () => "https://x.test/unsubscribe/t", siteUrl: "https://x.test",
+    send: async () => ({ emailId: "e1" }), ...over,
+  });
+  it("re-sends a sent quote with a fresh idempotency key per resend and tracks the new email", async () => {
+    const { repo, row, audits } = repoWith("opened");
+    const keys: string[] = [];
+    const send = async (m: { requestKey: string }) => { keys.push(m.requestKey); return { emailId: `e${keys.length}` }; };
+    expect((await resendQuote(base(repo, { send }))).ok).toBe(true);
+    expect((await resendQuote(base(repo, { send }))).ok).toBe(true);
+    expect(keys).toEqual(["telecom-quote-q1-resend-1", "telecom-quote-q1-resend-2"]);
+    expect(row.emailId).toBe("e2");
+    expect(audits.filter((a) => a.action === "resent")).toHaveLength(2);
+  });
+  it("refuses drafts, answered quotes and other agents' quotes; honours the consent block", async () => {
+    expect((await resendQuote(base(repoWith("draft").repo))).ok).toBe(false);
+    expect((await resendQuote(base(repoWith("accepted").repo))).ok).toBe(false);
+    expect((await resendQuote(base(repoWith("sent").repo, { actor: { id: "other", name: "O", level: "agent" } }))).ok).toBe(false);
+    let sent = 0;
+    const r = await resendQuote(base(repoWith("sent").repo, { checkRecipient: async () => "unsubscribed", send: async () => { sent++; return { emailId: "x" }; } }));
+    expect(r.ok).toBe(false);
+    expect(sent).toBe(0);
+  });
+  it("never re-sends a non-issuable preview", async () => {
+    const { repo, row } = repoWith("sent");
+    row.document.isPreview = true;
+    expect((await resendQuote(base(repo))).ok).toBe(false);
+    expect(canEmailQuote(row.document).ok).toBe(false);
+  });
+});

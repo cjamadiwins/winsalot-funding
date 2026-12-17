@@ -20,7 +20,8 @@ describe("telecom kill switch", () => {
 describe("province focus", () => {
   it("prioritises Ontario and excludes Quebec", () => {
     expect(TELECOM_INITIAL_PROVINCE_CODE).toBe("ON");
-    expect(TELECOM_PROVINCES.find((p) => p.code === "ON")?.status).toBe("initial");
+    for (const code of ["ON", "AB", "BC"]) expect(TELECOM_PROVINCES.find((p) => p.code === code)?.status).toBe("active");
+    expect(TELECOM_PROVINCES.find((p) => p.code === "QC")?.status).toBe("standby");
     expect(isTelecomProvinceServiceable("on")).toBe(true);
     expect(isTelecomProvinceServiceable("AB")).toBe(true);
     expect(isTelecomProvinceServiceable("BC")).toBe(true);

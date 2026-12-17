@@ -33,6 +33,11 @@ export type QuoteDocProvider = {
   term: string;
   notes: string[]; // warnings the customer should see (e.g. unconfirmed items)
   errors: string[];
+  // Alternatives: each option is its own entry; they are never added together.
+  optionLabel?: string;
+  optionIndex?: number; // 1-based within this provider
+  optionCount?: number; // options for this provider
+  oneTime?: { rows: { label: string; amount: string }[]; taxes: { name: string; amount: string }[]; total: string };
   // Informational provider promotions (never change the totals above).
   // Optional so quotations frozen before promotions existed still render.
   promotions?: PromotionNotice[];
@@ -53,7 +58,23 @@ export type QuoteDocument = {
   disclaimer: string;
   dealerNotice: string;
   brandLines?: string[];
+  // Shown when any provider has more than one option.
+  alternativesNote?: string;
+  // The builder inputs, so a quotation can be revised later. Never contains
+  // commission or other admin-only data.
+  request?: QuoteRequestSnapshot;
+  // Reference of the quotation this one revises, if any.
+  revisionOf?: string;
 };
+
+export type QuoteRequestSnapshot = {
+  province: ProvinceCode;
+  mode: QuoteInput["mode"];
+  selections: QuoteInput["selections"];
+  currentMonthlyBillCents?: number | null;
+};
+
+export const ALTERNATIVES_NOTE = "The options below are alternatives - please choose one. Their monthly prices are not added together.";
 
 function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -69,13 +90,20 @@ export function buildQuoteDocument(args: {
   input: QuoteInput;
   catalogue: Catalogue;
   promotions?: Promotion[];
+  revisionOf?: string;
 }): QuoteDocument {
   const { input, catalogue } = args;
   const result: QuoteResult = buildQuote(input, catalogue);
+  const perProvider = new Map<ProviderKey, number>();
+  for (const q of result.quotes) perProvider.set(q.provider, (perProvider.get(q.provider) ?? 0) + 1);
+  const seen = new Map<ProviderKey, number>();
   const providers: QuoteDocProvider[] = result.quotes.map((q) => {
     const meta = TELECOM_PROVIDERS[q.provider];
-    const sel = input.selections[q.provider];
-    const internet = sel?.internetId ? itemsFor(catalogue, q.provider, "internet", input.province, input.asOf).find((i) => i.id === sel.internetId) : undefined;
+    const optionIndex = (seen.get(q.provider) ?? 0) + 1;
+    seen.set(q.provider, optionIndex);
+    const optionCount = perProvider.get(q.provider) ?? 1;
+    const internetId = q.internetId;
+    const internet = internetId ? itemsFor(catalogue, q.provider, "internet", input.province, input.asOf).find((i) => i.id === internetId) : undefined;
     const internetRows: QuoteDocRow[] = internet
       ? [
           { label: "Internet speed", value: internet.speedMbps ? (internet.speedMbps >= 1000 ? `${internet.speedMbps / 1000} Gbps` : `${internet.speedMbps} Mbps`) : internet.name },
@@ -92,6 +120,14 @@ export function buildQuoteDocument(args: {
           },
         ]
       : [];
+    const promoNotices = applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: internetId ?? undefined, asOf: input.asOf }).map(promotionNotice);
+    // Same rows as every provider: the promotional credit row shows the provider's bill credit.
+    if (promoNotices.length) {
+      const row = internetRows.find((r) => r.label === "Promotional credit");
+      const value = promoNotices.map((n) => n.headline).join(", ");
+      if (row) row.value = value;
+      else internetRows.push({ label: "Promotional credit", value });
+    }
     return {
       provider: q.provider,
       providerName: meta.name,
@@ -106,9 +142,22 @@ export function buildQuoteDocument(args: {
       savingsText:
         q.monthlySavingsCents == null ? null : `${q.monthlySavingsCents >= 0 ? "Saves" : "Costs"} ${formatCents(Math.abs(q.monthlySavingsCents))} per month compared with your current bill`,
       term: q.termMonths ? `${q.termMonths}-month term` : "Term to be confirmed",
-      notes: q.warnings,
+      // The provider's promotion stands in for the "sign-up credit to be confirmed" note.
+      notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit and contract conditions/.test(w)) : q.warnings,
       errors: q.errors,
-      promotions: applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: sel?.internetId, asOf: input.asOf }).map(promotionNotice),
+      promotions: promoNotices,
+      optionLabel: q.optionLabel,
+      optionIndex,
+      optionCount,
+      ...(q.oneTimeTotalCents > 0
+        ? {
+            oneTime: {
+              rows: q.oneTimeLines.map((l) => ({ label: `${l.label}${l.qty > 1 ? ` x ${l.qty}` : ""}`, amount: formatCents(l.cents) })),
+              taxes: q.oneTimeTaxes.map((t) => ({ name: t.name, amount: formatCents(t.cents) })),
+              total: formatCents(q.oneTimeTotalCents),
+            },
+          }
+        : {}),
     };
   });
   const comparison =
@@ -131,6 +180,9 @@ export function buildQuoteDocument(args: {
     disclaimer: result.disclaimer,
     dealerNotice: TELECOM_NOT_DEALER_NOTICE,
     brandLines: [...TELECOM_BRAND_LINES],
+    ...(providers.some((p) => (p.optionCount ?? 1) > 1) ? { alternativesNote: ALTERNATIVES_NOTE } : {}),
+    ...(args.revisionOf ? { revisionOf: args.revisionOf } : {}),
+    request: { province: input.province, mode: input.mode, selections: input.selections, currentMonthlyBillCents: input.currentMonthlyBillCents ?? null },
   };
 }
 
@@ -153,17 +205,23 @@ export function canEmailQuote(doc: QuoteDocument): { ok: boolean; reasons: strin
   return { ok: reasons.length === 0, reasons };
 }
 
+function optionTitle(p: QuoteDocProvider): string {
+  if ((p.optionCount ?? 1) <= 1) return p.providerName;
+  return `${p.providerName} - Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` (${p.optionLabel})` : ""}`;
+}
+
 // Plain-text email body (also the plain-text part of the HTML email).
 export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts: { unsubscribeUrl?: string } = {}): { subject: string; body: string } {
   const names = doc.providers.map((p) => p.providerName).join(" and ");
   const brand = doc.brandLines ?? [...TELECOM_BRAND_LINES];
-  const promos = doc.providers.flatMap((p) => (p.promotions ?? []).map((n) => `${n.headline}: ${n.detail}`));
+  const promos = doc.providers.flatMap((p) => (p.promotions ?? []).map((n) => n.detail));
   const lines = [
     `Hello ${doc.customer.contactName},`,
     "",
     `Thank you for your interest. Your business quotation (${doc.ref}) for ${names} is attached as a PDF.`,
     "",
-    ...doc.providers.map((p) => `${p.providerName}: ${p.monthlyTotal} per month including tax (${p.term}).`),
+    ...(doc.alternativesNote ? [doc.alternativesNote, ""] : []),
+    ...doc.providers.map((p) => `${optionTitle(p)}: ${p.monthlyTotal} per month including tax (${p.term})${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`),
     ...(doc.comparison ? ["", doc.comparison] : []),
     ...(promos.length ? ["", ...promos] : []),
     ...(doc.validUntil ? ["", `This quotation is valid until ${doc.validUntil}.`] : []),
@@ -192,20 +250,23 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
   const cards = doc.providers
     .map((p) => {
       const meta = TELECOM_PROVIDERS[p.provider];
-      const promos = (p.promotions ?? [])
-        .map((n) => `<div style="margin-top:10px;padding:10px;border:1px solid ${meta.accent};background:${meta.accentSoft};border-radius:6px"><strong style="color:${meta.accent}">${esc(n.headline)}</strong><div style="font-size:12px;color:#334155;margin-top:4px">${esc(n.detail)}</div></div>`)
-        .join("");
+      const promos = (p.promotions ?? []).map((n) => `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(n.detail)}</div>`).join("");
+      const oneTime = p.oneTime
+        ? `<table style="width:100%;font-size:13px;border-collapse:collapse;margin-top:8px"><tr><td colspan="2" style="color:#475569;padding-bottom:2px">One-time charges</td></tr>${p.oneTime.rows.map((r) => `<tr><td style="padding:2px 0">${esc(r.label)}</td><td style="text-align:right">${esc(r.amount)}</td></tr>`).join("")}<tr><td><strong>One-time total (incl. tax)</strong></td><td style="text-align:right"><strong>${esc(p.oneTime.total)}</strong></td></tr></table>`
+        : "";
       const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("");
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
 <img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.providerName)}" height="32" style="height:32px;display:block;margin-bottom:8px">
+${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (incl. tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
-<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>${promos}</div>`;
+${oneTime}<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>${promos}</div>`;
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
 <div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(brand[0] ?? "Winsalot Corp.")}</strong></div>
 <p>Hello ${esc(doc.customer.contactName)},</p>
 <p>Thank you for your interest. Your business quotation <strong>${esc(doc.ref)}</strong> is below and attached as a PDF.</p>
+${doc.alternativesNote ? `<p style="font-size:13px;background:#f1f5f9;padding:8px;border-radius:6px"><strong>${esc(doc.alternativesNote)}</strong></p>` : ""}
 ${cards}
 ${doc.comparison ? `<p><strong>${esc(doc.comparison)}</strong></p>` : ""}
 ${doc.validUntil ? `<p style="font-size:13px">This quotation is valid until ${esc(doc.validUntil)}.</p>` : ""}

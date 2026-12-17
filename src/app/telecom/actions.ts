@@ -18,7 +18,7 @@ import { parseQuoteBody } from "@/lib/telecom/quote-request";
 import { createQuoteRecord, createSupabaseTelecomRepo } from "@/lib/telecom/store";
 import {
   approveReferral, cancelCommissionSale, emailQuote, forwardApprovedReferral, recordMilestone, recordPartnerPayment,
-  recordFollowUp, recordQuoteResponse, rejectReferral, saveCommissionSettings, savePartnerEmails, submitReferral, type Actor,
+  recordFollowUp, recordQuoteResponse, rejectReferral, resendQuote, saveCommissionSettings, savePartnerEmails, submitReferral, type Actor,
 } from "@/lib/telecom/workflow";
 
 // Every action authorises first (feature flag + role), then runs the tested
@@ -56,12 +56,20 @@ export async function saveQuoteAction(body: unknown, emailToCustomer: boolean): 
     const { data: lead } = await (await createSupabaseServerClient()).from("leadgen_leads").select("id").eq("id", parsed.value.leadId).maybeSingle();
     leadId = lead ? (lead.id as string) : null;
   }
+  // Revising: only the quote's owner or an admin may base a new quotation on it.
+  let revisionOf: string | undefined;
+  if (parsed.value.reviseOf) {
+    const orig = await createSupabaseTelecomRepo(db).getQuote(parsed.value.reviseOf);
+    if (!orig || (who.level !== "admin" && orig.createdBy !== who.id)) return { ok: false, error: "The quotation to revise was not found." };
+    revisionOf = orig.ref;
+    if (!leadId) leadId = orig.leadId;
+  }
   const quote = await createQuoteRecord(db, {
     province: parsed.value.input.province, mode: parsed.value.input.mode, customerEmail: parsed.value.customer.email, createdBy: who.id, leadId,
     // Prices, taxes and credits are recomputed here, never trusted from the browser.
-    buildDocument: (ref) => buildQuoteDocument({ ref, issuedOn: today, validityDays: null, customer: parsed.value.customer, input: { ...parsed.value.input, asOf: today }, catalogue: MOCK_CATALOGUE, promotions }),
+    buildDocument: (ref) => buildQuoteDocument({ ref, issuedOn: today, validityDays: null, customer: parsed.value.customer, input: { ...parsed.value.input, asOf: today }, catalogue: MOCK_CATALOGUE, promotions, revisionOf }),
   });
-  await createSupabaseTelecomRepo(db).audit({ actorId: who.id, actorName: who.name, entityType: "quote", entityId: quote.id, action: "created", detail: { ref: quote.ref, mode: parsed.value.input.mode } });
+  await createSupabaseTelecomRepo(db).audit({ actorId: who.id, actorName: who.name, entityType: "quote", entityId: quote.id, action: revisionOf ? "revised" : "created", detail: { ref: quote.ref, mode: parsed.value.input.mode, ...(revisionOf ? { revisionOf } : {}) } });
   if (!emailToCustomer) { revalidatePath("/telecom/quotes"); return { ok: true, ref: quote.ref, emailed: false }; }
   const res = await emailQuote({
     repo: createSupabaseTelecomRepo(db), actor: who, quoteId: quote.id, now: new Date().toISOString(),
@@ -184,6 +192,25 @@ export async function recordQuoteResponseAction(form: FormData): Promise<void> {
   if (response !== "accepted" && response !== "declined") back("/telecom/quotes", "error", "Unknown response.");
   const res = await recordQuoteResponse({ repo: createSupabaseTelecomRepo(getSupabaseAdmin()), actor: who, quoteId: text(form, "id", 64), response: response as "accepted" | "declined", now: new Date().toISOString() });
   back("/telecom/quotes", res.ok ? "ok" : "error", res.ok ? (response === "accepted" ? "Recorded: the customer wants to proceed. You can now refer them to the provider." : "Recorded: the customer declined.") : res.error);
+}
+
+export async function resendQuoteAction(form: FormData): Promise<void> {
+  const who = await actor(false);
+  const db = getSupabaseAdmin();
+  const repo = createSupabaseTelecomRepo(db);
+  const id = text(form, "id", 64);
+  const q = await repo.getQuote(id);
+  const res = await resendQuote({
+    repo, actor: who, quoteId: id, now: new Date().toISOString(), render: renderQuotePdf,
+    checkRecipient: async (email) => ((await isEmailSuppressed(email)) ? "This customer has unsubscribed or is on the do-not-contact list, so no email was sent." : null),
+    unsubscribeUrl: async (email) => `${getSiteUrl()}/unsubscribe/${await createUnsubscribeToken(email, null)}`,
+    siteUrl: getSiteUrl(),
+    send: (m) => sendLeadgenEmail(db, {
+      clientId: null, leadId: q?.leadId ?? null, toEmail: m.to, toName: m.toName, subject: m.subject, body: m.body, html: m.html, text: m.body, sentBy: who.id, clientVisible: false,
+      requestKey: m.requestKey, attachments: [{ filename: m.filename, content: m.pdf }],
+    }),
+  });
+  back("/telecom/quotes", res.ok ? "ok" : "error", res.ok ? "Quotation re-sent to the customer." : res.error);
 }
 
 export async function recordFollowUpAction(form: FormData): Promise<void> {

@@ -43,6 +43,10 @@ export type AuditEntry = { actorId: string; actorName: string; entityType: strin
 export interface TelecomRepo {
   getQuote(id: string): Promise<QuoteRow | null>;
   markQuoteSent(id: string, patch: { sentAt: string; emailId: string; validUntil: string | null; nextFollowUpOn: string | null }): Promise<void>;
+  // Re-send of an already-sent quotation: points the quote at the newest email
+  // so tracking follows it. Status and the frozen document are untouched.
+  markQuoteResent(id: string, patch: { emailId: string; at: string }): Promise<void>;
+  countQuoteResends(id: string): Promise<number>;
   recordQuoteOutcome(id: string, patch: { status: "accepted" | "declined"; at: string }): Promise<void>;
   recordQuoteFollowUp(id: string, patch: { followUpsDone: number; nextFollowUpOn: string | null; at: string }): Promise<void>;
   getReferral(id: string): Promise<ReferralRow | null>;
@@ -117,6 +121,45 @@ export async function emailQuote(args: {
     nextFollowUpOn: nextFollowUpDate({ status: "sent", sentOn, followUpsDone: 0 }),
   });
   await args.repo.audit({ actorId: args.actor.id, actorName: args.actor.name, entityType: "quote", entityId: q.id, action: "emailed", detail: { ref: q.ref, emailId: res.emailId } });
+  return { ok: true, emailId: res.emailId };
+}
+
+// Re-sends the SAME frozen quotation (same ref, same prices) to the customer.
+// Only an already-sent quote that has not been accepted/declined can be
+// re-sent; the consent checks run again and each re-send has its own
+// idempotency key, so a double-click cannot send twice.
+export async function resendQuote(args: {
+  repo: TelecomRepo; actor: Actor; quoteId: string; now: string;
+  render: (doc: QuoteDocument) => Promise<Buffer>;
+  checkRecipient: (email: string) => Promise<string | null>;
+  unsubscribeUrl: (email: string) => Promise<string | undefined>;
+  siteUrl: string;
+  send: (m: { to: string; toName: string; subject: string; body: string; html: string; filename: string; pdf: Buffer; requestKey: string }) => Promise<{ emailId: string; error?: string; duplicate?: boolean }>;
+}): Promise<Result<{ emailId: string }>> {
+  const q = await args.repo.getQuote(args.quoteId);
+  if (!q || !canTouchQuote(args.actor, q)) return fail("Quotation not found.");
+  if (!["sent", "delivered", "opened"].includes(q.status) || !q.sentAt) return fail(q.status === "draft" ? "Send the quotation first; only a sent quotation can be re-sent." : "This quotation has been answered; create a revised quotation instead.");
+  const gate = canEmailQuote(q.document);
+  if (!gate.ok) return fail(gate.reasons[0] ?? "This quotation cannot be emailed.");
+  const to = q.document.customer.email.trim();
+  const blocked = await args.checkRecipient(to);
+  if (blocked) {
+    await args.repo.audit({ actorId: args.actor.id, actorName: args.actor.name, entityType: "quote", entityId: q.id, action: "email_blocked_consent", detail: { ref: q.ref, resend: true } });
+    return fail(blocked);
+  }
+  const n = (await args.repo.countQuoteResends(q.id)) + 1;
+  const unsubscribeUrl = await args.unsubscribeUrl(to);
+  const { subject, body } = buildQuoteEmailText(q.document, args.actor.name, { unsubscribeUrl });
+  const pdf = await args.render(q.document);
+  const res = await args.send({
+    to, toName: q.document.customer.contactName, subject: `Reminder: ${subject}`, body,
+    html: buildQuoteEmailHtml(q.document, args.actor.name, { siteUrl: args.siteUrl, unsubscribeUrl }), filename: `winsalot-quotation-${q.ref}.pdf`, pdf,
+    requestKey: `telecom-quote-${q.id}-resend-${n}`,
+  });
+  if (res.duplicate) return fail("This re-send was already processed. It has not been sent again.");
+  if (res.error || !res.emailId) return fail(`The email could not be sent: ${res.error ?? "unknown error"}`);
+  await args.repo.markQuoteResent(q.id, { emailId: res.emailId, at: args.now });
+  await args.repo.audit({ actorId: args.actor.id, actorName: args.actor.name, entityType: "quote", entityId: q.id, action: "resent", detail: { ref: q.ref, emailId: res.emailId, count: n } });
   return { ok: true, emailId: res.emailId };
 }
 

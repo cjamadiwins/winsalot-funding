@@ -1,6 +1,6 @@
 import Notice from "@/components/telecom/Notice";
 import ProviderLogo from "@/components/telecom/ProviderLogo";
-import QuoteBuilder, { type QuoteLeadPrefill } from "@/components/telecom/QuoteBuilder";
+import QuoteBuilder, { type QuoteLeadPrefill, type QuoteRevisePrefill } from "@/components/telecom/QuoteBuilder";
 import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -9,7 +9,8 @@ import type { ProvinceCode } from "@/lib/telecom/catalogue";
 import { parseProviderFilter } from "@/lib/telecom/config";
 import { loadPromotions } from "@/lib/telecom/promotions-store";
 import { syncQuoteEmailStatuses } from "@/lib/telecom/store";
-import { recordFollowUpAction, recordQuoteResponseAction, submitReferralAction } from "../actions";
+import type { QuoteDocument } from "@/lib/telecom/quote-document";
+import { recordFollowUpAction, recordQuoteResponseAction, resendQuoteAction, submitReferralAction } from "../actions";
 
 const STATUS_STYLE: Record<string, string> = {
   draft: "bg-slate-100 text-slate-700", sent: "bg-blue-50 text-blue-800", delivered: "bg-blue-100 text-blue-900", opened: "bg-indigo-100 text-indigo-900",
@@ -17,7 +18,7 @@ const STATUS_STYLE: Record<string, string> = {
 };
 const OPEN = ["sent", "delivered", "opened"];
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string; lead?: string; ok?: string; error?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string; lead?: string; revise?: string; ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const filter = parseProviderFilter(sp.provider);
   await requireTelecomUser();
@@ -41,6 +42,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     }
   }
 
+  // "Revise": load a saved quotation's inputs (RLS: an agent only sees their own) into the builder.
+  let revise: QuoteRevisePrefill | null = null;
+  if (sp.revise && /^[0-9a-f-]{36}$/i.test(sp.revise)) {
+    const { data } = await db.from("telecom_quotes").select("id, lead_id, document").eq("id", sp.revise).maybeSingle();
+    const doc = data?.document as QuoteDocument | undefined;
+    if (data && doc?.request) {
+      revise = {
+        id: data.id as string, ref: doc.ref, province: doc.request.province, mode: doc.request.mode, selections: doc.request.selections,
+        customer: doc.customer, leadId: (data.lead_id as string) ?? null, currentMonthlyBillCents: doc.request.currentMonthlyBillCents ?? null,
+      };
+    }
+  }
+
   let q = db.from("telecom_quotes").select("id, ref, mode, province, status, sent_at, next_follow_up_on, follow_ups_done, lead_id, document, created_at").order("created_at", { ascending: false }).limit(50);
   if (lead) q = q.eq("lead_id", lead.id);
   const { data: quotes } = await q;
@@ -51,7 +65,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       <Notice ok={sp.ok} error={sp.error} />
       <FilterNote filter={filter} />
       {lead && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Preparing a quotation for <b>{lead.customer.businessName}</b>. Customer details were filled in from the lead; the quotation will be saved to this lead&apos;s history.</p>}
-      <QuoteBuilder key={lead?.id ?? "new"} initialMode={filter === "all" ? "compare" : filter} promotions={promotions} lead={lead} />
+      {revise && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Revising <b>{revise.ref}</b>. Saving creates a new quotation; the original stays in the history unchanged.</p>}
+      <QuoteBuilder key={revise?.id ?? lead?.id ?? "new"} initialMode={filter === "all" ? "compare" : filter} promotions={promotions} lead={lead} revise={revise} />
       <section className="mt-8 overflow-x-auto rounded-xl border bg-white">
         <h2 className="px-4 pt-3 text-sm font-semibold">{lead ? "Quotation history for this lead" : "Saved quotations"}</h2>
         <table className="w-full text-left text-sm">
@@ -61,10 +76,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             {rows.map((r) => {
               const id = r.id as string;
               const status = r.status as string;
-              const providers = ((r.document as { providers: { provider: "bell" | "rogers"; providerName: string }[] }).providers ?? []);
+              const providers = [...new Map(((r.document as { providers: { provider: "bell" | "rogers"; providerName: string }[] }).providers ?? []).map((p) => [p.provider, p])).values()];
+              const revisionOf = (r.document as { revisionOf?: string }).revisionOf;
+              const hasRequest = Boolean((r.document as { request?: unknown }).request);
               return (
                 <tr key={id} className="border-t align-top">
-                  <td className="px-4 py-2 font-mono text-xs">{r.ref as string}</td>
+                  <td className="px-4 py-2 font-mono text-xs">{r.ref as string}{revisionOf ? <span className="block text-[10px] text-slate-500">revises {revisionOf}</span> : null}</td>
                   <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers"} size="sm" />}</td>
                   <td className="px-4 py-2">{(r.document as { customer: { businessName: string } }).customer.businessName}</td>
                   <td className="px-4 py-2">{r.province as string}</td>
@@ -72,8 +89,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                   <td className="px-4 py-2 text-xs tabular-nums">{r.sent_at ? (r.sent_at as string).slice(0, 10) : "-"}</td>
                   <td className="px-4 py-2 text-xs tabular-nums">{r.follow_ups_done as number}{r.next_follow_up_on ? ` · next ${r.next_follow_up_on as string}` : ""}</td>
                   <td className="px-4 py-2">
+                    {hasRequest && <a href={`/telecom/quotes?revise=${id}`} className="mb-1 mr-1 inline-block rounded border px-2 py-0.5 text-xs">Revise</a>}
                     {OPEN.includes(status) && (
                       <div className="flex flex-wrap gap-1">
+                        <form action={resendQuoteAction}><input type="hidden" name="id" value={id} /><button className="rounded border px-2 py-0.5 text-xs">Resend</button></form>
                         <form action={recordFollowUpAction}><input type="hidden" name="id" value={id} /><button className="rounded border px-2 py-0.5 text-xs">Log follow-up</button></form>
                         <form action={recordQuoteResponseAction}><input type="hidden" name="id" value={id} /><input type="hidden" name="response" value="accepted" /><button className="rounded border border-green-700 px-2 py-0.5 text-xs text-green-800">Customer wants to proceed</button></form>
                         <form action={recordQuoteResponseAction}><input type="hidden" name="id" value={id} /><input type="hidden" name="response" value="declined" /><button className="rounded border px-2 py-0.5 text-xs">Declined</button></form>

@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
-import { formatCents, itemsFor, MOCK_CATALOGUE, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
-import { buildQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
+import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import { buildQuote, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
+import { ALTERNATIVES_NOTE } from "@/lib/telecom/quote-document";
 import { applicablePromotions, promotionNotice, type Promotion } from "@/lib/telecom/promotions";
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteCustomer } from "@/lib/telecom/quote-document";
 
@@ -13,17 +14,29 @@ const TODAY = new Date().toISOString().slice(0, 10);
 const PROVINCES: ProvinceCode[] = quotableProvinces(MOCK_CATALOGUE);
 
 export type QuoteLeadPrefill = { id: string; province: ProvinceCode | null; customer: QuoteCustomer };
+// A saved quotation being revised: its inputs are loaded and saving creates a NEW quotation.
+export type QuoteRevisePrefill = { id: string; ref: string; province: ProvinceCode; mode: QuoteMode; selections: Partial<Record<ProviderKey, ProviderSelection>>; customer: QuoteCustomer; leadId: string | null; currentMonthlyBillCents: number | null };
 
-export default function QuoteBuilder({ initialMode = "compare", promotions = [], lead = null }: { initialMode?: QuoteMode; promotions?: Promotion[]; lead?: QuoteLeadPrefill | null }) {
-  const [province, setProvince] = useState<ProvinceCode>(lead?.province && PROVINCES.includes(lead.province) ? lead.province : "ON");
+const emptySel = (): ProviderSelection => ({ internetIds: [], mobileLines: [], landlineQty: 0, layout: "separate" });
+const fromSaved = (v?: ProviderSelection): ProviderSelection => ({
+  internetIds: [...new Set([...(v?.internetIds ?? []), ...(v?.internetId ? [v.internetId] : [])])],
+  mobileLines: v?.mobileLines ?? [], landlineQty: v?.landlineQty ?? 0, layout: v?.layout ?? "combined",
+});
+const money = (cents: number | null) => (cents == null ? "" : String(cents / 100));
+
+export default function QuoteBuilder({ initialMode = "compare", promotions = [], lead = null, revise = null }: { initialMode?: QuoteMode; promotions?: Promotion[]; lead?: QuoteLeadPrefill | null; revise?: QuoteRevisePrefill | null }) {
+  const [province, setProvince] = useState<ProvinceCode>(revise ? revise.province : lead?.province && PROVINCES.includes(lead.province) ? lead.province : "ON");
   const [showPreview, setShowPreview] = useState(false);
-  const [mode, setMode] = useState<QuoteMode>(initialMode);
+  const [chosenMode, setMode] = useState<QuoteMode>(revise?.mode ?? initialMode);
+  // Rogers plans appear only where pricing and availability are confirmed (today: Ontario).
+  const rogersAvailable = providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
+  const mode: QuoteMode = rogersAvailable ? chosenMode : "bell";
   const [sel, setSel] = useState<Record<ProviderKey, ProviderSelection>>({
-    bell: { internetId: null, mobileLines: [], landlineQty: 0 },
-    rogers: { internetId: null, mobileLines: [], landlineQty: 0 },
+    bell: revise ? fromSaved(revise.selections.bell) : emptySel(),
+    rogers: revise ? fromSaved(revise.selections.rogers) : emptySel(),
   });
-  const [bill, setBill] = useState("");
-  const [customer, setCustomer] = useState<QuoteCustomer>(lead?.customer ?? { businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
+  const [bill, setBill] = useState(revise ? money(revise.currentMonthlyBillCents) : "");
+  const [customer, setCustomer] = useState<QuoteCustomer>(revise?.customer ?? lead?.customer ?? { businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
   const [busy, setBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -34,7 +47,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
     setSaveMsg(null);
     try {
       const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
-      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? null, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
+      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? revise?.leadId ?? null, reviseOf: revise?.id ?? null, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
       setSaveMsg(res.ok ? { ok: true, text: res.emailed ? `Quotation ${res.ref} emailed to the customer.` : `Quotation ${res.ref} saved.` } : { ok: false, text: res.error });
     } catch {
       setSaveMsg({ ok: false, text: "The quotation could not be saved." });
@@ -69,6 +82,16 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
 
   const providers: ProviderKey[] = mode === "compare" ? ["bell", "rogers"] : [mode];
   const update = (p: ProviderKey, patch: Partial<ProviderSelection>) => setSel((s) => ({ ...s, [p]: { ...s[p], ...patch } }));
+  // One click: every available internet package, every mobility plan (1 line each unless already set) and the landline (1 unless set).
+  const selectAll = (p: ProviderKey, internetIds: string[], mobileIds: string[], hasLandline: boolean) =>
+    setSel((s) => ({
+      ...s,
+      [p]: {
+        ...s[p], internetIds,
+        mobileLines: mobileIds.map((id) => ({ planId: id, qty: s[p].mobileLines?.find((l) => l.planId === id)?.qty || 1 })),
+        landlineQty: hasLandline ? s[p].landlineQty || 1 : 0,
+      },
+    }));
 
   const result = (() => {
     const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
@@ -108,7 +131,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
           <span className="mb-1 block text-xs font-semibold text-slate-600">Quote for</span>
           <div className="inline-flex overflow-hidden rounded-md border">
             {(["bell", "rogers", "compare"] as const).map((m) => (
-              <button key={m} type="button" onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
+              <button key={m} type="button" disabled={m !== "bell" && !rogersAvailable} title={m !== "bell" && !rogersAvailable ? `No confirmed Rogers plans in ${province} yet` : undefined} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm disabled:opacity-40 ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
                 {m === "compare" ? "Side by side" : m === "bell" ? "Bell only" : "Rogers only"}
               </button>
             ))}
@@ -125,7 +148,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
           const internet = itemsFor(MOCK_CATALOGUE, p, "internet", province, TODAY);
           const mobile = itemsFor(MOCK_CATALOGUE, p, "mobility", province, TODAY);
           const landline = itemsFor(MOCK_CATALOGUE, p, "landline", province, TODAY);
-          const quote = result.quotes.find((q) => q.provider === p);
+          const providerQuotes = result.quotes.filter((q) => q.provider === p);
           const accent = TELECOM_PROVIDERS[p].accent;
           return (
             <section key={p} className="rounded-xl border bg-white" style={{ borderColor: accent }}>
@@ -133,18 +156,35 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                 <ProviderLogo provider={p} showName />
               </div>
               <div className="space-y-3 p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button type="button" onClick={() => selectAll(p, internet.map((i) => i.id), mobile.map((m) => m.id), landline.length > 0)} className="rounded-md border border-slate-900 px-2 py-1 text-xs font-medium">
+                    Select all available packages
+                  </button>
+                  <button type="button" onClick={() => update(p, { internetIds: [], mobileLines: [], landlineQty: 0 })} className="rounded-md border px-2 py-1 text-xs">Clear</button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={`${TELECOM_PROVIDERS[p].name} layout`}>
+                  {(["separate", "combined"] as const).map((l) => (
+                    <button key={l} type="button" onClick={() => update(p, { layout: l })} className={`rounded-md border px-2 py-1 ${sel[p].layout === l ? "bg-slate-900 text-white" : "bg-white"}`}>
+                      {l === "separate" ? "Separate options" : "One combined quotation"}
+                    </button>
+                  ))}
+                  <span className="text-slate-500">{sel[p].layout === "separate" ? "Each package is its own option." : "Mobility/landline lines are added to each internet package."}</span>
+                </div>
                 {internet.length > 0 && (
-                  <label className="block">
-                    <span className="mb-1 block text-xs font-semibold text-slate-600">Internet</span>
-                    <select value={sel[p].internetId ?? ""} onChange={(e) => update(p, { internetId: e.target.value || null })} className="w-full rounded-md border px-2 py-1.5">
-                      <option value="">None</option>
-                      {internet.map((i) => <option key={i.id} value={i.id}>{i.name} - {formatCents(i.monthlyCents)}</option>)}
-                    </select>
-                  </label>
+                  <fieldset>
+                    <legend className="mb-1 text-xs font-semibold text-slate-600">Internet packages (alternatives)</legend>
+                    {internet.map((i) => (
+                      <label key={i.id} className="mb-0.5 flex items-center gap-2">
+                        <input type="checkbox" checked={sel[p].internetIds?.includes(i.id) ?? false}
+                          onChange={(e) => update(p, { internetIds: e.target.checked ? [...(sel[p].internetIds ?? []), i.id] : (sel[p].internetIds ?? []).filter((x) => x !== i.id) })} />
+                        <span>{i.name} - {formatCents(i.monthlyCents)}</span>
+                      </label>
+                    ))}
+                  </fieldset>
                 )}
                 {mobile.length > 0 && (
                   <div>
-                    <span className="mb-1 block text-xs font-semibold text-slate-600">Mobile lines</span>
+                    <span className="mb-1 block text-xs font-semibold text-slate-600">Mobility lines (quantity per plan)</span>
                     {mobile.map((m) => {
                       const qty = sel[p].mobileLines?.find((l) => l.planId === m.id)?.qty ?? 0;
                       return (
@@ -169,42 +209,19 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                   </label>
                 )}
 
-                {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetId, asOf: TODAY }).map(promotionNotice).map((n) => (
-                  <div key={n.id} className="rounded-md border p-2 text-xs" style={{ borderColor: accent, backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
-                    <div className="font-semibold" style={{ color: accent }}>{n.headline}</div>
-                    <div className="text-slate-700">{n.detail}</div>
-                  </div>
+                {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetIds?.[0], asOf: TODAY }).map(promotionNotice).map((n) => (
+                  <p key={n.id} className="text-xs font-semibold" style={{ color: accent }}>{n.detail} (applies to options that include internet)</p>
                 ))}
 
-                {quote && (
-                  <div className="border-t pt-3">
-                    {quote.lines.map((l) => (
-                      <div key={l.itemId} className="flex justify-between"><span>{l.label} × {l.qty}</span><span className="tabular-nums">{formatCents(l.totalCents)}</span></div>
-                    ))}
-                    {quote.discounts.map((d) => (
-                      <div key={d.label} className="flex justify-between text-green-700"><span>{d.label}</span><span className="tabular-nums">-{formatCents(Math.abs(d.cents))}</span></div>
-                    ))}
-                    {quote.lines.length > 0 && (
-                      <>
-                        <div className="flex justify-between text-slate-600"><span>Tax</span><span className="tabular-nums">{formatCents(quote.taxCents)}</span></div>
-                        <div className="mt-1 flex justify-between text-base font-bold"><span>Monthly total</span><span className="tabular-nums">{formatCents(quote.monthlyTotalCents)}</span></div>
-                        {quote.monthlySavingsCents != null && (
-                          <div className="text-xs text-slate-600">{quote.monthlySavingsCents >= 0 ? "Saves" : "Costs"} {formatCents(Math.abs(quote.monthlySavingsCents))}/mo vs current bill</div>
-                        )}
-                      </>
-                    )}
-                    {quote.credits.map((c) => (
-                      <div key={c.label} className="text-xs text-slate-600">{c.applied ? "Credit" : "Credit not applied"}: {c.label} {formatCents(c.cents)}{c.reason ? ` (${c.reason})` : ""}</div>
-                    ))}
-                    {[...quote.errors, ...quote.warnings].map((w) => <p key={w} className="mt-1 text-xs text-amber-800">{w}</p>)}
-                  </div>
-                )}
+                {providerQuotes.length > 1 && <p className="rounded bg-slate-100 p-2 text-xs font-medium">{ALTERNATIVES_NOTE}</p>}
+                {providerQuotes.map((quote, idx) => <OptionCard key={idx} quote={quote} index={idx + 1} count={providerQuotes.length} />)}
               </div>
             </section>
           );
         })}
       </div>
 
+      {result.truncated && <p className="text-xs font-medium text-amber-800">Too many options selected; only the first 40 are shown. Narrow the selection.</p>}
       {result.cheaper && result.cheaper !== "tie" && <p className="text-sm font-medium">Lower monthly total: {TELECOM_PROVIDERS[result.cheaper].name}</p>}
       <section className="rounded-xl border bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-slate-800">Customer details</h2>
@@ -253,6 +270,34 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
       {result.notice && <p className="text-xs font-medium text-amber-800">{result.notice}</p>}
       {!result.issuable && <p className="text-xs text-amber-800">Preview only - this quote cannot be issued to a customer yet.</p>}
       <p className="text-xs text-slate-500">{result.disclaimer}</p>
+    </div>
+  );
+}
+
+function OptionCard({ quote, index, count }: { quote: ProviderQuote; index: number; count: number }) {
+  return (
+    <div className="border-t pt-3">
+      {count > 1 && <div className="mb-1 text-xs font-bold">Option {index} of {count}{quote.optionLabel ? ` - ${quote.optionLabel}` : ""}</div>}
+      {quote.lines.map((l) => (
+        <div key={l.itemId} className="flex justify-between"><span>{l.label} × {l.qty}</span><span className="tabular-nums">{formatCents(l.totalCents)}</span></div>
+      ))}
+      {quote.discounts.map((d) => (
+        <div key={d.label} className="flex justify-between text-green-700"><span>{d.label}</span><span className="tabular-nums">-{formatCents(Math.abs(d.cents))}</span></div>
+      ))}
+      {quote.lines.length > 0 && (
+        <>
+          <div className="flex justify-between text-slate-600"><span>Tax</span><span className="tabular-nums">{formatCents(quote.taxCents)}</span></div>
+          <div className="mt-1 flex justify-between text-base font-bold"><span>Monthly total</span><span className="tabular-nums">{formatCents(quote.monthlyTotalCents)}</span></div>
+          {quote.oneTimeTotalCents > 0 && <div className="flex justify-between text-slate-700"><span>One-time charges (incl. tax)</span><span className="tabular-nums">{formatCents(quote.oneTimeTotalCents)}</span></div>}
+          {quote.monthlySavingsCents != null && (
+            <div className="text-xs text-slate-600">{quote.monthlySavingsCents >= 0 ? "Saves" : "Costs"} {formatCents(Math.abs(quote.monthlySavingsCents))}/mo vs current bill</div>
+          )}
+        </>
+      )}
+      {quote.credits.map((c) => (
+        <div key={c.label} className="text-xs text-slate-600">{c.applied ? "Credit" : "Credit not applied"}: {c.label} {formatCents(c.cents)}{c.reason ? ` (${c.reason})` : ""}</div>
+      ))}
+      {[...quote.errors, ...quote.warnings].map((w) => <p key={w} className="mt-1 text-xs text-amber-800">{w}</p>)}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import ProviderLogo from "@/components/telecom/ProviderLogo";
 import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
-import { formatCents, isProvinceOnStandby, MOCK_CATALOGUE, type CatalogueItem } from "@/lib/telecom/catalogue";
+import { formatCents, isOffered, isProvinceOnStandby, MOCK_CATALOGUE, type CatalogueItem } from "@/lib/telecom/catalogue";
 import PromotionBanner from "@/components/telecom/PromotionBanner";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireTelecomUser } from "@/lib/telecom-auth";
@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         Preview using sample data from the supplied price sheet. Items marked TBC are unconfirmed and are never applied to a quote. Taxes: {MOCK_CATALOGUE.settings.priceTaxTreatmentConfirmed ? "" : "tax treatment unconfirmed (shown as pre-tax)."}
       </p>
       {providers.map((p) => {
-        const items = MOCK_CATALOGUE.items.filter((i) => i.provider === p && i.active);
+        const items = MOCK_CATALOGUE.items.filter((i) => i.provider === p && i.active && isOffered(i));
         return (
           <section key={p} className="mb-6 overflow-hidden rounded-xl border bg-white" style={{ borderColor: TELECOM_PROVIDERS[p].accent }}>
             <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
