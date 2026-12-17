@@ -10,7 +10,7 @@
 // following the existing referral milestones.
 import { normalizePhoneNumber } from "@/lib/dnc-types";
 import type { ProviderKey } from "./catalogue";
-import { TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import { brandLinesHtml, TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
 import type { QuoteDocProvider, QuoteDocument } from "./quote-document";
 
 // ----------------------------------------------------------- statuses
@@ -260,7 +260,7 @@ ${logo ? `<img src="${site}${logo}" alt="${esc(providerLabel(d.provider))} Busin
 <p>Please monitor your inbox and junk mail folder for further communication regarding your order.</p>
 <p style="font-size:13px;background:#f1f5f9;padding:8px;border-radius:6px"><strong>${esc(ORDER_ACK_DISCLAIMER)}</strong></p>
 <p>Thank you for your business. We look forward to helping you stay connected.</p>
-<p>Best regards,<br>${TELECOM_BRAND_LINES.map(esc).join("<br>")}</p>
+<p>Best regards,<br>${brandLinesHtml(TELECOM_BRAND_LINES, esc)}</p>
 <p style="font-size:11px;color:#94a3b8">${esc(TELECOM_NOT_DEALER_NOTICE)}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;
@@ -350,7 +350,7 @@ ${logo ? `<img src="${site}${logo}" alt="${esc(providerLabel(d.provider))} Busin
 </div>
 <p style="font-size:13px">The quotation is subject to service availability, eligibility and final provider approval. Please reply with the order status so we can keep our records current.</p>
 <p>Thank you,<br>Winsalot Corp.</p>
-<p style="font-size:12px;color:#475569">${TELECOM_BRAND_LINES.slice(1).map(esc).join("<br>")}</p>
+<p style="font-size:12px;color:#475569">${brandLinesHtml(TELECOM_BRAND_LINES.slice(1), esc)}</p>
 </div>`;
 }
 

@@ -32,15 +32,17 @@ describe.each([
     expect([f.subtotal, f.taxes.map((t) => [t.name, t.amount]), f.monthlyTotal]).toEqual(["$80.00", fttbTax.map((x) => [...x]), fttbTotal]);
     expect([n.subtotal, n.taxes.map((t) => [t.name, t.amount]), n.monthlyTotal]).toEqual(["$90.00", nonTax.map((x) => [...x]), nonTotal]);
     expect(f.term).toBe("36-month term");
-    expect(f.promotions?.map((x) => x.detail)).toEqual(["CA$600.00 bill credit applied to your second invoice on your Rogers account."]);
+    expect(f.billCredits?.map((x) => x.text)).toEqual(["CA$600.00 one-time bill credit applied to your bill"]);
+    expect(f.promotions).toEqual([]); // shown once, in the green box
     // the credit is separate: the monthly price is the plain package price
     expect(f.subtotal).toBe("$80.00");
   });
   it("Bell Business Internet 1.5 Gbps is $75 with the same $350 credit on the second invoice and a 36-month term", () => {
     const b = mk(prov, "bell", { bell: { internetId: "bell-abbc-1500" } }).providers[0];
     expect([b.subtotal, b.monthlyTotal, b.term]).toEqual(["$75.00", bellTotal, "36-month term"]);
-    expect(b.internetRows.find((r) => r.label === "Promotional credit")?.value).toMatch(/\$350/);
-    expect(snapshotFromQuote(mk(prov, "bell", { bell: { internetId: "bell-abbc-1500" } }), "bell", 1)!.credits).toEqual(["CA$350.00 bill credit applied to your second invoice"]);
+    expect(b.billCredits?.map((x) => x.text)).toEqual(["CA$350.00 one-time bill credit applied to your second invoice"]);
+    expect(b.internetRows.some((r) => r.label === "Promotional credit")).toBe(false); // no duplicate
+    expect(snapshotFromQuote(mk(prov, "bell", { bell: { internetId: "bell-abbc-1500" } }), "bell", 1)!.credits).toEqual(["CA$350.00 one-time bill credit applied to your second invoice"]);
   });
   it("Bell Business Landline: $28.71, features, CA$150 one-time credit on the second invoice, 36 months, standalone or combined", () => {
     const l = mk(prov, "bell", { bell: { landlineQty: 1 } }).providers[0];
@@ -50,7 +52,7 @@ describe.each([
     expect(l.planDetails?.flatMap((d) => d.features.map((f) => f.text))).toEqual(expect.arrayContaining(["All included calling features", "Call Display", "Call Waiting", "Call Forwarding", "Voicemail"]));
     const c = mk(prov, "bell", { bell: { internetId: "bell-abbc-1500", landlineQty: 1, layout: "combined" } }).providers[0];
     expect([c.subtotal, c.monthlyTotal]).toEqual(["$103.71", comboTotal]);
-    expect(c.billCredits?.map((x) => x.text)).toEqual(["CA$150.00 one-time bill credit applied to your second invoice"]);
+    expect(c.billCredits?.map((x) => x.text)).toEqual(["CA$350.00 one-time bill credit applied to your second invoice", "CA$150.00 one-time bill credit applied to your second invoice"]);
     // separate options: the landline is its own option, price never merged into the internet
     const s = mk(prov, "bell", { bell: { internetIds: ["bell-abbc-1500"], landlineQty: 1, layout: "separate" } });
     expect(s.providers.map((p) => p.subtotal)).toEqual(["$75.00", "$28.71"]);
@@ -68,9 +70,10 @@ describe.each([
     const d = mk(prov, "compare", { bell: { internetId: "bell-abbc-1500", landlineQty: 1 }, rogers: { internetId: "rogers-1500-fttb" } });
     const text = buildQuoteEmailText(d, "Agent").body;
     const html = buildQuoteEmailHtml(d, "Agent", { siteUrl: "https://x.test" });
-    for (const t of ["CA$600.00 bill credit", "CA$150.00 one-time bill credit", "$80.00", "$103.71", "36-month"]) expect(text, t).toContain(t);
-    // Same markup as Ontario: Rogers' credit is listed with the promotion detail; Bell landline's is the green box.
-    expect(html).toContain("CA$600.00 bill credit applied to your second invoice on your Rogers account.");
+    for (const t of ["CA$600.00 one-time bill credit applied to your bill", "CA$150.00 one-time bill credit", "$80.00", "$103.71", "36-month"]) expect(text, t).toContain(t);
+    // All three credits use the same green box.
+    expect(html).toMatch(/color:#15803d">CA\$600\.00 one-time bill credit applied to your bill/);
+    expect(html).toMatch(/color:#15803d">CA\$350\.00 one-time bill credit applied to your second invoice/);
     expect(html).toMatch(/color:#15803d">CA\$150\.00 one-time bill credit/i);
     expect(html).toContain("/telecom-logos/bell-logo.jpg");
     expect(html).toContain("/telecom-logos/rogers-logo.jpg");
@@ -78,7 +81,7 @@ describe.each([
   }, 30000);
   it("the order form accepts the province and the order summary for Sarsh Solutions carries the pricing, credits and term", () => {
     const d = mk(prov, "compare", { bell: { internetId: "bell-abbc-1500", landlineQty: 1 }, rogers: { internetId: "rogers-1500-nonfttb" } });
-    for (const [provider, subtotal, credit] of [["bell", "$103.71", "CA$150.00 one-time bill credit"], ["rogers", "$90.00", "CA$600.00 bill credit"]] as const) {
+    for (const [provider, subtotal, credit] of [["bell", "$103.71", "CA$150.00 one-time bill credit"], ["rogers", "$90.00", "CA$600.00 one-time bill credit applied to your bill"]] as const) {
       const form = cleanOrderForm({ ownerName: "Pat Tester", legalBusinessName: "Test Co", customerEmail: "pat@test.invalid", contactNumber: "403-555-0100", serviceAddress: "1 Test St", businessAddressSame: true, siteContactName: "Sam", siteContactNumber: "403-555-0111", province: code, postalCode: code === "AB" ? "T2P 1J9" : "V6B 1A1", provider, optionIndex: 1, notes: "", consentGiven: true });
       expect(validateOrderForm(form)).toEqual([]);
       const snap = snapshotFromQuote(d, provider, 1)!;
