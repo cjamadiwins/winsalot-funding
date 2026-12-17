@@ -31,7 +31,9 @@ describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-tim
     for (const p of d.providers) {
       expect(p.internetRows.some((r) => r.label === "Promotional credit")).toBe(false);
       expect(p.promotions).toEqual([]);
-      expect(p.benefits?.items).toHaveLength(2);
+      // Western Rogers quotes never promise the unconfirmed modem/installation benefits
+      if (p.provider === "rogers" && prov !== "ON") expect(p.benefits).toBeUndefined();
+      else expect(p.benefits?.items).toHaveLength(2);
     }
     const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
     if (prov === "ON") expect(html).toMatch(BOX(BELL_NET));

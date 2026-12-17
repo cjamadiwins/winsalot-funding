@@ -466,8 +466,8 @@ describe("provinces", () => {
       const ids = itemsFor(MOCK_CATALOGUE, "rogers", "internet", prov, "2026-12-17").map((i) => i.id);
       if (prov === "ON") expect(ids).toEqual(["rogers-1500-fttb", "rogers-1500-nonfttb"]);
       else expect(ids).toHaveLength(24); // 6 speeds x 3/5-year x internet only/bundled
-      // Rogers mobility is quoted in ON, AB, BC (SK/MB have no mobility prices yet)
-      expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", prov, "2026-12-17").length).toBe(["SK", "MB"].includes(prov) ? 0 : 3);
+      // Rogers mobility is nationwide: the same 3 plans in all four provinces and Ontario
+      expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", prov, "2026-12-17").length).toBe(3);
     }
     expect(itemsFor(MOCK_CATALOGUE, "rogers", "internet", "QC", "2026-12-17")).toEqual([]);
   });

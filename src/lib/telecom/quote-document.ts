@@ -194,7 +194,8 @@ export function buildQuoteDocument(args: {
     const creditRow = internetRows.find((r) => r.label === "Promotional credit")?.value;
     const hasRealCredit = !!creditRow && creditRow !== "None" && creditRow !== "To be confirmed";
     // Bell/Rogers only: TELUS installation/modem terms are not confirmed, so none are claimed.
-    const benefits = internet && q.provider !== "telus"
+    // Western Canada Rogers (AB/BC/SK/MB) free modem/installation is NOT confirmed: never promised.
+    const benefits = internet && q.provider !== "telus" && !internet.id.startsWith("rogers-w-")
       ? {
           heading: TELECOM_INTERNET_BENEFITS.heading,
           items: [
