@@ -221,12 +221,12 @@ describe("Bell $350 sign-up credit on every Bell internet package", () => {
     const d = doc("bell", { bell: { internetId: id, ...extra } }, province);
     return d.providers[0];
   };
-  it("every Bell internet package (ON, AB/BC) shows $350 in month 2 and no 'to be confirmed' credit message", () => {
+  it("Bell internet shows $350 in month 2 in Ontario only; AB/BC show no credit at all and no 'to be confirmed' message", () => {
     const ids: [("ON" | "AB" | "BC"), string][] = [...bellNet.map((i) => ["ON", i.id] as ["ON", string]), ["AB", "bell-abbc-1500"], ["BC", "bell-abbc-1500"]];
     expect(ids.length).toBe(12);
     for (const [prov, id] of ids) {
       const p = credit(prov, id);
-      expect(p.billCredits?.map((c) => c.text)).toEqual(["CA$350.00 one-time bill credit applied to your second invoice"]);
+      expect(p.billCredits?.map((c) => c.text) ?? []).toEqual(prov === "ON" ? ["CA$350.00 one-time bill credit applied to your second invoice"] : []);
       expect(p.internetRows.some((r) => r.label === "Promotional credit")).toBe(false);
       expect(p.notes.join(" ")).not.toMatch(/sign-up credit/i);
       expect(p.credits.every((c) => c.applied)).toBe(true);
@@ -264,7 +264,8 @@ describe("internet package benefits (modem + waived installation)", () => {
       const install = d.providers[0].provider === "bell" ? "$125.00" : "$99.99";
       expect(b.items.slice(0, 2)).toEqual([{ label: "Modem included", value: "FREE", free: true }, { label: "Professional installation", strike: install, value: "FREE", free: true }]);
       expect(b.items).toHaveLength(2); // the credit is in its own green box, not repeated here
-      expect(d.providers[0].billCredits).toHaveLength(1);
+      // Bell Alberta/BC ("bell-abbc-1500", $75.00) has no credit; every other option has exactly one.
+      expect(d.providers[0].billCredits ?? []).toHaveLength(d.providers[0].subtotal === "$75.00" ? 0 : 1);
     }
     expect(doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].billCredits![0].text).toBe("CA$600.00 one-time bill credit applied to your bill");
     expect(bell({ internetId: "bell-on-100" }).providers[0].billCredits![0].text).toBe("CA$350.00 one-time bill credit applied to your second invoice");

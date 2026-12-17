@@ -223,7 +223,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
 
               </div>
               <div className="px-4 pt-3">
-                <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />
+                {!(p === "bell" && (province === "AB" || province === "BC")) && <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />}
                 {p === "bell" && landline.some((l) => l.signupCreditCents && l.creditConfirmed) && <LandlineCreditBanner />}
               </div>
               <div className="space-y-3 px-4 pb-4">

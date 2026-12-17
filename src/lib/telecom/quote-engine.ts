@@ -214,7 +214,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
     const cents = it.kind === "landline" ? it.signupCreditCents : it.signupCreditCents * a.qty;
     q.credits.push({ label: `${it.name} sign-up credit`, cents, month: it.creditMonth, applied: true, itemId: it.id, kind: it.kind });
   }
-  for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit to be confirmed.`);
+  for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet" && !a.item.noSignupCredit) q.warnings.push(`${a.item.name}: sign-up credit to be confirmed.`);
   q.appliedCreditsCents = q.credits.filter((c) => c.applied).reduce((s, c) => s + c.cents, 0);
 
   // Term: the commitment belongs to the internet service. With internet in the

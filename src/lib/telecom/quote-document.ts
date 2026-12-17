@@ -146,7 +146,7 @@ export function buildQuoteDocument(args: {
           { label: "Internet speed", value: internet.speedMbps ? (internet.speedMbps >= 1000 ? `${internet.speedMbps / 1000} Gbps` : `${internet.speedMbps} Mbps`) : internet.name },
           { label: "Monthly cost (before tax)", value: formatCents(internet.monthlyCents) },
           { label: "Contract length", value: internet.termMonths && internet.termConfirmed ? `${internet.termMonths} months` : `${TELECOM_CONTRACT_TERM_MONTHS} months` },
-          {
+          ...(internet.noSignupCredit ? [] : [{
             label: "Promotional credit",
             value:
               internet.signupCreditCents && internet.creditConfirmed
@@ -154,7 +154,7 @@ export function buildQuoteDocument(args: {
                 : internet.signupCreditCents
                   ? "To be confirmed"
                   : "None",
-          },
+          }]),
         ]
       : [];
     const applicablePromos = applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: internetId ?? undefined, asOf: input.asOf });

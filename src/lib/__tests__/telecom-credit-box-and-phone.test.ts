@@ -17,6 +17,7 @@ const mk = (province: P, mode: QuoteMode, selections: { bell?: ProviderSelection
 const BELL_NET = "CA$350.00 one-time bill credit applied to your second invoice";
 const ROGERS_NET = "CA$600.00 one-time bill credit applied to your bill";
 const LANDLINE = "CA$150.00 one-time bill credit applied to your second invoice";
+const bellNet = (p: P) => (p === "ON" ? [BELL_NET] : []); // the CA$350 Bell credit is Ontario only
 const bellId = (p: P) => (p === "ON" ? "bell-on-1000" : "bell-abbc-1500");
 const BOX = (t: string) => new RegExp(`border:2px solid #15803d[^>]*><div style="font-size:14px;font-weight:bold;color:#15803d">${t.replace(/[$.]/g, "\\$&")}</div><div style="font-size:12px;color:#14532d;margin-top:2px">${BILL_CREDIT_NOT_DEDUCTED_NOTE.replace(/[;.]/g, "\\$&")}</div>`);
 
@@ -24,7 +25,7 @@ describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-tim
   it("Bell $350 and Rogers $600: same box, once, before the contract term, never in the monthly price", async () => {
     const d = mk(prov, "compare", { bell: { internetId: bellId(prov) }, rogers: { internetId: "rogers-1500-fttb" } });
     const [bell, rogers] = d.providers;
-    expect(bell.billCredits).toEqual([{ text: BELL_NET, note: BILL_CREDIT_NOT_DEDUCTED_NOTE }]);
+    expect(bell.billCredits ?? []).toEqual(bellNet(prov).map((text) => ({ text, note: BILL_CREDIT_NOT_DEDUCTED_NOTE })));
     expect(rogers.billCredits).toEqual([{ text: ROGERS_NET, note: BILL_CREDIT_NOT_DEDUCTED_NOTE }]);
     for (const p of d.providers) {
       expect(p.internetRows.some((r) => r.label === "Promotional credit")).toBe(false);
@@ -32,17 +33,19 @@ describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-tim
       expect(p.benefits?.items).toHaveLength(2);
     }
     const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
-    expect(html).toMatch(BOX(BELL_NET));
+    if (prov === "ON") expect(html).toMatch(BOX(BELL_NET));
+    else expect(html).not.toContain("CA$350");
     expect(html).toMatch(BOX(ROGERS_NET));
-    expect(html.split(BELL_NET)).toHaveLength(2); // exactly once
+    expect(html.split(BELL_NET)).toHaveLength(prov === "ON" ? 2 : 1); // exactly once in Ontario, never in AB/BC
     expect(html.split(ROGERS_NET)).toHaveLength(2);
     // credit box sits after the pricing/features and before the contract term line
-    for (const card of html.split('<div style="border:1px solid #e2e8f0').slice(1)) {
+    for (const card of html.split('<div style="border:1px solid #e2e8f0').slice(1).filter((c) => c.includes("#ecfdf5;border:2px solid #15803d"))) {
       expect(card.indexOf("Monthly total (after tax)")).toBeLessThan(card.indexOf("#ecfdf5;border:2px solid #15803d"));
       expect(card.indexOf("#ecfdf5;border:2px solid #15803d")).toBeLessThan(card.indexOf("36-month term"));
     }
     const text = buildQuoteEmailText(d, "A").body;
-    expect(text).toContain(BELL_NET);
+    if (prov === "ON") expect(text).toContain(BELL_NET);
+    else expect(text).not.toContain("CA$350");
     expect(text).toContain(ROGERS_NET);
     expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
     // the credit never reduces the monthly price
@@ -51,14 +54,15 @@ describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-tim
   }, 30000);
   it("combined Bell internet + landline shows both boxes; the landline credit is unchanged", () => {
     const d = mk(prov, "bell", { bell: { internetId: bellId(prov), landlineQty: 1, layout: "combined" } });
-    expect(d.providers[0].billCredits?.map((c) => c.text)).toEqual([BELL_NET, LANDLINE]);
+    expect(d.providers[0].billCredits?.map((c) => c.text)).toEqual([...bellNet(prov), LANDLINE]);
     const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
     expect(html).toMatch(BOX(LANDLINE));
-    expect(html).toMatch(BOX(BELL_NET));
+    if (prov === "ON") expect(html).toMatch(BOX(BELL_NET));
+    else expect(html).not.toContain("CA$350");
   });
   it("separate options: each option carries only its own credit", () => {
     const d = mk(prov, "bell", { bell: { internetIds: [bellId(prov)], landlineQty: 1, layout: "separate" } });
-    expect(d.providers.map((p) => (p.billCredits ?? []).map((c) => c.text))).toEqual([[BELL_NET], [LANDLINE]]);
+    expect(d.providers.map((p) => (p.billCredits ?? []).map((c) => c.text))).toEqual([bellNet(prov), [LANDLINE]]);
   });
 });
 
@@ -100,5 +104,20 @@ describe("signature never repeats Winsalot Corp.", () => {
   it("a named agent still signs above the company lines", () => {
     expect(buildQuoteEmailText(d, "Sam Agent").body).toContain("\n\nSam Agent\nWinsalot Corp.\nBusiness Telecommunications Solutions\nTel:");
     expect(buildQuoteEmailHtml(d, "Sam Agent", { siteUrl: "https://x.test" })).toContain("<p>Sam Agent<br>Winsalot Corp.<br>");
+  });
+});
+
+describe("Bell $350 credit is Ontario only", () => {
+  it("Alberta and BC Bell quotes hide the credit; Ontario keeps it; Rogers $600 is unchanged in ON/AB/BC", () => {
+    expect(mk("ON", "bell", { bell: { internetId: "bell-on-1000" } }).providers[0].billCredits?.map((c) => c.text)).toEqual([BELL_NET]);
+    for (const prov of ["AB", "BC"] as P[]) {
+      const b = mk(prov, "bell", { bell: { internetId: "bell-abbc-1500" } }).providers[0];
+      expect(b.billCredits ?? []).toEqual([]);
+      expect(b.internetRows.map((r) => r.label)).not.toContain("Promotional credit");
+      expect(b.subtotal).toBe("$75.00"); // monthly price unchanged
+    }
+    for (const prov of ["ON", "AB", "BC"] as P[]) {
+      expect(mk(prov, "rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].billCredits?.map((c) => c.text)).toEqual([ROGERS_NET]);
+    }
   });
 });

@@ -32,6 +32,10 @@ export type CatalogueItem = {
   signupCreditCents: number | null;
   creditMonth: number | null;
   creditConfirmed: boolean;
+  // True when the plan deliberately carries NO sign-up credit (e.g. Bell
+  // Alberta / British Columbia). The credit section is hidden entirely and no
+  // "credit to be confirmed" note is shown.
+  noSignupCredit?: boolean;
   installFeeCents: number | null;
   // ISO date (yyyy-mm-dd); the item is not offered after this date.
   promoExpires: string | null;
@@ -152,9 +156,11 @@ export const MOCK_CATALOGUE: Catalogue = {
       provincesConfirmed: true,
       termMonths: 36,
       termConfirmed: true,
-      signupCreditCents: 35000,
-      creditMonth: 2,
+      // Bell Alberta / British Columbia: no sign-up credit (the CA$350 credit is Ontario only).
+      signupCreditCents: null,
+      creditMonth: null,
       creditConfirmed: true,
+      noSignupCredit: true,
       installFeeCents: null,
       promoExpires: null,
       active: true,
