@@ -69,7 +69,14 @@ function Provider({ p }: { p: QuoteDocProvider }) {
       {p.benefits ? (
         <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
           <Text style={{ fontSize: 9, fontWeight: 700, marginBottom: 2 }}>{p.benefits.heading}</Text>
-          {p.benefits.items.map((i) => <Text key={i.label} style={{ fontSize: 8.5 }}>{`${i.label} - ${i.value}`}</Text>)}
+          {p.benefits.items.map((i) => (
+            <Text key={i.label} style={{ fontSize: 8.5 }}>
+              {`${i.label} - `}
+              {i.strike ? <Text style={{ textDecoration: "line-through", color: "#64748b" }}>{i.strike}</Text> : null}
+              {i.strike ? " " : ""}
+              <Text style={{ color: i.free ? "#15803d" : "#1e293b", fontWeight: 700 }}>{i.value}</Text>
+            </Text>
+          ))}
         </View>
       ) : null}
       {p.lines.map((l) => (

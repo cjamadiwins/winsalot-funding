@@ -66,8 +66,10 @@ export const TELECOM_NOT_DEALER_NOTICE =
 export const TELECOM_INTERNET_BENEFITS = {
   heading: "Included with your internet package",
   modem: "Modem included",
-  installLabel: "Installation",
-  installWaivedCents: 12500,
+  installLabel: "Professional installation",
+  // Original (waived) installation fee per provider; shown struck through
+  // with FREE beside it and never added to any total.
+  installWaivedCents: { bell: 12500, rogers: 9999 },
 } as const;
 
 export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner"] as const;

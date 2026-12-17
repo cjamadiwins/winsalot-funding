@@ -297,8 +297,8 @@ function OptionCard({ quote, index, count }: { quote: ProviderQuote; index: numb
       {quote.internetId && quote.lines.length > 0 && (
         <div className="mt-2 rounded border-l-2 bg-slate-50 p-2 text-xs">
           <div className="font-semibold">{TELECOM_INTERNET_BENEFITS.heading}</div>
-          <div>✓ {TELECOM_INTERNET_BENEFITS.modem} - <b>FREE</b></div>
-          <div>✓ {TELECOM_INTERNET_BENEFITS.installLabel} - <b>{formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents)} FREE</b></div>
+          <div>{TELECOM_INTERNET_BENEFITS.modem} - <b className="text-green-700">FREE</b></div>
+          <div>{TELECOM_INTERNET_BENEFITS.installLabel} - <s className="text-slate-500">{formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[quote.provider])}</s> <b className="text-green-700">FREE</b></div>
         </div>
       )}
       {quote.credits.map((c) => (

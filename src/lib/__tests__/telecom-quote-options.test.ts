@@ -253,11 +253,12 @@ describe("Bell $350 sign-up credit on every Bell internet package", () => {
 
 describe("internet package benefits (modem + waived installation)", () => {
   const bell = (sel: ProviderSelection, prov: "ON" | "AB" = "ON") => doc("bell", { bell: sel }, prov);
-  it("every Bell and Rogers internet option shows modem FREE, installation $125.00 FREE and the credit", () => {
+  it("every Bell and Rogers internet option shows modem FREE, the struck-through installation fee ($125.00 Bell, $99.99 Rogers) with FREE, and the credit", () => {
     for (const d of [bell({ internetId: "bell-on-100" }), bell({ internetId: "bell-on-8000" }), bell({ internetId: "bell-abbc-1500" }, "AB"), doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }), doc("rogers", { rogers: { internetId: "rogers-1500-nonfttb" } })]) {
       const b = d.providers[0].benefits!;
       expect(b.heading).toBe("Included with your internet package");
-      expect(b.items.slice(0, 2)).toEqual([{ label: "Modem included", value: "FREE" }, { label: "Installation", value: "$125.00 FREE" }]);
+      const install = d.providers[0].provider === "bell" ? "$125.00" : "$99.99";
+      expect(b.items.slice(0, 2)).toEqual([{ label: "Modem included", value: "FREE", free: true }, { label: "Professional installation", strike: install, value: "FREE", free: true }]);
       expect(b.items[2].label).toBe("Promotional bill credit");
     }
     expect(doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].benefits!.items[2].value).toBe("CA$600.00 bill credit");
@@ -282,8 +283,13 @@ describe("internet package benefits (modem + waived installation)", () => {
     const d = { ...doc("compare", { bell: { internetId: "bell-on-100" }, rogers: { internetId: "rogers-1500-fttb" } }), isPreview: false, previewReason: null };
     const t = buildQuoteEmailText(d, "A").body;
     const h = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
-    for (const b of [t, h]) { expect(b).toContain("Included with your internet package"); expect(b).toContain("$125.00 FREE"); }
+    for (const b of [t, h]) { expect(b).toContain("Included with your internet package"); expect(b).toContain("Professional installation"); }
+    expect(t).toContain("Professional installation - $125.00 FREE");
+    expect(t).toContain("Professional installation - $99.99 FREE");
     expect(t).toContain("Modem included - FREE");
+    expect(h).toContain("<s style=\"color:#64748b\">$125.00</s>");
+    expect(h).toContain("<s style=\"color:#64748b\">$99.99</s>");
+    expect(h).toContain("color:#15803d\">FREE</strong>");
     expect((t.match(/Included with your internet package/g) ?? []).length).toBe(2);
     expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
   }, 30000);

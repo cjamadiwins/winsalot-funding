@@ -17,6 +17,9 @@ export type QuoteCustomer = {
 };
 
 export type QuoteDocRow = { label: string; value: string };
+// A benefit line: `strike` (if set) is the original price shown struck through
+// before the value; `free` marks a value to show in green.
+export type QuoteBenefitItem = QuoteDocRow & { strike?: string; free?: boolean };
 
 export type QuoteDocProvider = {
   provider: ProviderKey;
@@ -35,7 +38,7 @@ export type QuoteDocProvider = {
   errors: string[];
   // Alternatives: each option is its own entry; they are never added together.
   // Shown under internet options only (never landline or mobility-only options).
-  benefits?: { heading: string; items: QuoteDocRow[] };
+  benefits?: { heading: string; items: QuoteBenefitItem[] };
   optionLabel?: string;
   optionIndex?: number; // 1-based within this provider
   optionCount?: number; // options for this provider
@@ -137,8 +140,8 @@ export function buildQuoteDocument(args: {
       ? {
           heading: TELECOM_INTERNET_BENEFITS.heading,
           items: [
-            { label: TELECOM_INTERNET_BENEFITS.modem, value: "FREE" },
-            { label: TELECOM_INTERNET_BENEFITS.installLabel, value: `${formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents)} FREE` },
+            { label: TELECOM_INTERNET_BENEFITS.modem, value: "FREE", free: true },
+            { label: TELECOM_INTERNET_BENEFITS.installLabel, strike: formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[q.provider]), value: "FREE", free: true },
             ...(hasRealCredit ? [{ label: "Promotional bill credit", value: creditRow as string }] : []),
           ],
         }
@@ -239,7 +242,7 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     ...(doc.alternativesNote ? [doc.alternativesNote, ""] : []),
     ...doc.providers.flatMap((p) => [
       `${optionTitle(p)}: ${p.monthlyTotal} per month including tax (${p.term})${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`,
-      ...(p.benefits ? [`  ${p.benefits.heading}:`, ...p.benefits.items.map((i) => `  - ${i.label} - ${i.value}`)] : []),
+      ...(p.benefits ? [`  ${p.benefits.heading}:`, ...p.benefits.items.map((i) => `  - ${i.label} - ${i.strike ? `${i.strike} ` : ""}${i.value}`)] : []),
     ]),
     ...(doc.comparison ? ["", doc.comparison] : []),
     ...(promos.length ? ["", ...promos] : []),
@@ -274,7 +277,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
         ? `<table style="width:100%;font-size:13px;border-collapse:collapse;margin-top:8px"><tr><td colspan="2" style="color:#475569;padding-bottom:2px">One-time charges</td></tr>${p.oneTime.rows.map((r) => `<tr><td style="padding:2px 0">${esc(r.label)}</td><td style="text-align:right">${esc(r.amount)}</td></tr>`).join("")}<tr><td><strong>One-time total (incl. tax)</strong></td><td style="text-align:right"><strong>${esc(p.oneTime.total)}</strong></td></tr></table>`
         : "";
       const benefits = p.benefits
-        ? `<div style="margin-top:8px;padding:8px;background:#f8fafc;border-left:3px solid ${meta.accent};border-radius:4px"><div style="font-size:13px;font-weight:bold;margin-bottom:4px">${esc(p.benefits.heading)}</div>${p.benefits.items.map((i) => `<div style="font-size:13px">&#10003; ${esc(i.label)} &mdash; <strong>${esc(i.value)}</strong></div>`).join("")}</div>`
+        ? `<div style="margin-top:8px;padding:8px;background:#f8fafc;border-left:3px solid ${meta.accent};border-radius:4px"><div style="font-size:13px;font-weight:bold;margin-bottom:4px">${esc(p.benefits.heading)}</div>${p.benefits.items.map((i) => `<div style="font-size:13px">${esc(i.label)} &mdash; ${i.strike ? `<s style="color:#64748b">${esc(i.strike)}</s> ` : ""}<strong${i.free ? ' style="color:#15803d"' : ""}>${esc(i.value)}</strong></div>`).join("")}</div>`
         : "";
       const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("");
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
