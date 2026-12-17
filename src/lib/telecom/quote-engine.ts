@@ -1,6 +1,7 @@
 import {
   displayRank,
   isOffered,
+  itemsFor,
   providerAvailableIn,
   type Catalogue,
   type CatalogueItem,
@@ -44,6 +45,30 @@ export type ProviderSelection = {
   mobileLines?: { planId: string; qty: number }[];
   landlineQty?: number;
 };
+
+// When the province changes, drops every selected package that is not offered in
+// the new province (e.g. an Ontario-only Bell speed after switching to Alberta),
+// so the province always controls what can be quoted. Never adds anything.
+export function pruneSelectionsForProvince(
+  sel: Partial<Record<ProviderKey, ProviderSelection>>, cat: Catalogue, province: ProvinceCode, asOf: string,
+): Partial<Record<ProviderKey, ProviderSelection>> {
+  const out: Partial<Record<ProviderKey, ProviderSelection>> = {};
+  for (const provider of ["bell", "rogers"] as ProviderKey[]) {
+    const s = sel[provider];
+    if (!s) continue;
+    const ok = (kind: "internet" | "mobility" | "landline") => new Set(itemsFor(cat, provider, kind, province, asOf).map((i) => i.id));
+    const internet = ok("internet");
+    const mobility = ok("mobility");
+    out[provider] = {
+      ...s,
+      ...(s.internetId !== undefined ? { internetId: s.internetId && internet.has(s.internetId) ? s.internetId : null } : {}),
+      ...(s.internetIds ? { internetIds: s.internetIds.filter((id) => internet.has(id)) } : {}),
+      ...(s.mobileLines ? { mobileLines: s.mobileLines.filter((l) => mobility.has(l.planId)) } : {}),
+      ...(s.landlineQty !== undefined ? { landlineQty: ok("landline").size ? s.landlineQty : 0 } : {}),
+    };
+  }
+  return out;
+}
 
 export type QuoteInput = {
   province: ProvinceCode;

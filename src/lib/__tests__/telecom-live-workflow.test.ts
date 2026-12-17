@@ -341,7 +341,7 @@ describe("branding and customer email", () => {
     const html = buildQuoteEmailHtml(doc, "Test Agent", { siteUrl: "https://example.test/", unsubscribeUrl: "https://example.test/unsubscribe/abc" });
     for (const body of [text, html]) {
       expect(body).toContain("Business Telecommunications Solutions");
-      expect(body).toContain("Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+      expect(body).toContain("Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
       expect(body).toContain("not presented as a directly authorized Bell or Rogers dealer");
       expect(body).toContain("CA$600.00 bill credit applied to your second invoice on your Rogers account.");
       expect(body).toContain("/unsubscribe/abc");
@@ -460,13 +460,13 @@ describe("provinces", () => {
     expect(p.taxes.map((t) => t.name)).toEqual(["GST", "PST"]);
     expect([p.subtotal, p.taxes[0].amount, p.taxes[1].amount, p.monthlyTotal]).toEqual(["$75.00", "$3.75", "$5.25", "$84.00"]);
   });
-  it("Rogers is offered only where its pricing and availability are confirmed (Ontario internet)", () => {
-    expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "ON", "2026-12-17")).toBe(true);
-    // Rogers Mobility is offered in every active province; Rogers INTERNET only in Ontario.
-    expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "AB", "2026-12-17")).toBe(true);
-    expect(itemsFor(MOCK_CATALOGUE, "rogers", "internet", "AB", "2026-12-17")).toEqual([]);
-    expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", "AB", "2026-12-17").length).toBe(3);
-    expect(mkDoc("AB", "rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].errors.length).toBeGreaterThan(0);
+  it("Rogers internet and mobility are offered in Ontario, Alberta and British Columbia; Quebec stays closed", () => {
+    for (const prov of ["ON", "AB", "BC"] as const) {
+      expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", prov, "2026-12-17")).toBe(true);
+      expect(itemsFor(MOCK_CATALOGUE, "rogers", "internet", prov, "2026-12-17").map((i) => i.id)).toEqual(["rogers-1500-fttb", "rogers-1500-nonfttb"]);
+      expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", prov, "2026-12-17").length).toBe(3);
+    }
+    expect(itemsFor(MOCK_CATALOGUE, "rogers", "internet", "QC", "2026-12-17")).toEqual([]);
   });
 });
 

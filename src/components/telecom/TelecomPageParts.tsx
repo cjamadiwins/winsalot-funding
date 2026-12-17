@@ -28,7 +28,7 @@ export function ProviderBand({ provider, subtitle }: { provider: TelecomProvider
         </div>
       </div>
       <span className="hidden rounded-full px-3 py-1 text-xs font-semibold text-white sm:inline" style={{ backgroundColor: p.accent }}>
-        Ontario first
+        ON · AB · BC
       </span>
     </div>
   );

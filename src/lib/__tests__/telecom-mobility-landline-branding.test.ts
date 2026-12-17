@@ -22,7 +22,7 @@ describe("standard Winsalot branding", () => {
     expect([...TELECOM_BRAND_LINES]).toEqual([
       "Winsalot Corp.",
       "Business Telecommunications Solutions",
-      "Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
+      "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
     ]);
   });
   it("never calls Winsalot an authorized reseller or dealer", () => {
