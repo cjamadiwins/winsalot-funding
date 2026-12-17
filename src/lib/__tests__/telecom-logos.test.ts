@@ -21,7 +21,7 @@ function jpegSize(buf: Buffer): { w: number; h: number } {
 
 describe("Bell and Rogers logo assets", () => {
   it("are configured, present as JPEGs, and match their recorded proportions", () => {
-    expect(TELECOM_LOGO_ASSETS).toEqual({ bell: "/telecom-logos/bell-logo.jpg", rogers: "/telecom-logos/rogers-logo.jpg" });
+    expect(TELECOM_LOGO_ASSETS).toMatchObject({ bell: "/telecom-logos/bell-logo.jpg", rogers: "/telecom-logos/rogers-logo.jpg" });
     for (const p of ["bell", "rogers"] as const) {
       const file = join("public", TELECOM_LOGO_ASSETS[p]!);
       expect(existsSync(file)).toBe(true);

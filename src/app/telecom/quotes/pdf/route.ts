@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     input: { ...parsed.value.input, asOf: today },
     catalogue: MOCK_CATALOGUE,
     promotions: await loadPromotions(getSupabaseAdmin()),
+    telusBusinessConfirmed: parsed.value.telusBusinessConfirmed,
   });
   const pdf = await renderQuotePdf(doc);
   return new NextResponse(new Uint8Array(pdf), {

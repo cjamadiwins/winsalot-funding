@@ -23,7 +23,7 @@ import {
 export const QUOTE_DISCLAIMER =
   "All quotations are subject to service availability, eligibility and final provider approval. Pricing, terms and promotions may change without notice.";
 
-export type QuoteMode = "bell" | "rogers" | "compare";
+export type QuoteMode = "bell" | "rogers" | "telus" | "compare";
 
 export type QuoteLayout = "separate" | "combined";
 
@@ -53,7 +53,7 @@ export function pruneSelectionsForProvince(
   sel: Partial<Record<ProviderKey, ProviderSelection>>, cat: Catalogue, province: ProvinceCode, asOf: string,
 ): Partial<Record<ProviderKey, ProviderSelection>> {
   const out: Partial<Record<ProviderKey, ProviderSelection>> = {};
-  for (const provider of ["bell", "rogers"] as ProviderKey[]) {
+  for (const provider of ["bell", "rogers", "telus"] as ProviderKey[]) {
     const s = sel[provider];
     if (!s) continue;
     const ok = (kind: "internet" | "mobility" | "landline") => new Set(itemsFor(cat, provider, kind, province, asOf).map((i) => i.id));
@@ -194,6 +194,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
       q.taxCents = q.taxes.reduce((s, t) => s + t.cents, 0);
     }
   }
+  for (const a of added) if (a.item.eligibility === "residential") q.warnings.push(`${a.item.name}: residential plan - business eligibility to be confirmed by TELUS.`);
   if (!cat.settings.priceTaxTreatmentConfirmed) q.warnings.push("Whether the supplied prices include tax is not confirmed; treated as before tax.");
   q.monthlyTotalCents = q.subtotalCents + q.taxCents;
 

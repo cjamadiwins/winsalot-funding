@@ -8,13 +8,13 @@ import {
 
 export default async function TelecomOverviewPage({ searchParams }: { searchParams: Promise<{ provider?: string }> }) {
   const filter = parseProviderFilter((await searchParams).provider);
-  const shown = (filter === "all" ? ["bell", "rogers"] : [filter]) as TelecomProviderKey[];
+  const shown = (filter === "all" ? ["bell", "rogers", "telus"] : [filter]) as TelecomProviderKey[];
   return (
     <>
       <PageHeader title="Telecom Overview" subtitle={`${TELECOM_CAMPAIGN_CATEGORY} - owned by ${TELECOM_CAMPAIGN_OWNER}, partner contact ${TELECOM_PARTNER_NAME}`} />
       <FilterNote filter={filter} />
       <div className="mb-6"><ProvinceFocus /></div>
-      <div className="mb-6 grid gap-4 md:grid-cols-2">
+      <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((key) => {
           const p = TELECOM_PROVIDERS[key];
           return (

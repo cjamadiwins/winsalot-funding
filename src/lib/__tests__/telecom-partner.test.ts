@@ -20,7 +20,7 @@ describe("partner contact", () => {
     expect(resolvePartnerRecipient(DEFAULT_PARTNER_SETTINGS, "rogers")).toBe("harsimran@sarshsolutions.ca");
   });
   it("a provider with a blank recipient is still blocked, never falling back to the other", () => {
-    const s = { ...DEFAULT_PARTNER_SETTINGS, emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: null } };
+    const s = { ...DEFAULT_PARTNER_SETTINGS, emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: null, telus: null } };
     expect(resolvePartnerRecipient(s, "rogers")).toBeNull();
   });
   it("validates a single email address", () => {
@@ -47,7 +47,7 @@ describe("forwardReferral (injected sender - nothing is really sent)", () => {
     const send = async () => { calls++; return { emailId: "x" }; };
     expect((await forwardReferral(baseArgs(send, referral({ status: "pending_approval", approvedBy: null })))).ok).toBe(false);
     expect((await forwardReferral(baseArgs(send, referral({ draft: { ...draft, consentGiven: false, consentRecordedAt: null } })))).ok).toBe(false);
-    const rogers = await forwardReferral({ ...baseArgs(send, referral({ draft: { ...draft, provider: "rogers" } })), settings: { ...DEFAULT_PARTNER_SETTINGS, emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: null } } });
+    const rogers = await forwardReferral({ ...baseArgs(send, referral({ draft: { ...draft, provider: "rogers" } })), settings: { ...DEFAULT_PARTNER_SETTINGS, emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: null, telus: null } } });
     expect(rogers).toEqual({ ok: false, reason: "No partner email is configured for Rogers referrals." });
     const dup = await forwardReferral({ ...baseArgs(send), others: [{ id: "r0", draft, status: "sent" }] });
     expect(dup.ok).toBe(false);

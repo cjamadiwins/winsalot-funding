@@ -25,6 +25,7 @@ function creditCell(i: CatalogueItem) {
   return i.creditConfirmed ? <>{label}</> : <Unconfirmed>{label} (TBC)</Unconfirmed>;
 }
 function spec(i: CatalogueItem) {
+  if (i.kind === "internet" && i.speedText) return i.speedText;
   if (i.kind === "internet") return `${i.speedMbps} Mbps${i.area ? ` · ${i.area === "fttb" ? "FTTB" : "non-FTTB"}` : ""}`;
   if (i.features?.length) return i.features.map((f) => f.text).join(" · ");
   if (i.kind === "mobility") return i.dataGb == null ? "Unlimited data" : `${i.dataGb} GB`;
@@ -38,10 +39,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   await requireTelecomUser();
   const promotions = await loadPromotions(getSupabaseAdmin());
   const today = new Date().toISOString().slice(0, 10);
-  const providers = (["bell", "rogers"] as const).filter((p) => filter === "all" || filter === p);
+  const providers = (["bell", "rogers", "telus"] as const).filter((p) => filter === "all" || filter === p);
   return (
     <>
-      <PageHeader title="Pricing Catalogue" subtitle="CAD, before tax · 36-month commitment on Business Internet packages; Rogers Mobility plans have no term" />
+      <PageHeader title="Pricing Catalogue" subtitle="CAD, before tax · 36-month commitment on Business Internet packages; Rogers Mobility plans have no term; TELUS plans: no term, credit or installation fee until confirmed" />
       <FilterNote filter={filter} />
       <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
         Items marked TBC are unconfirmed and are never applied to a quote. Taxes: {MOCK_CATALOGUE.settings.priceTaxTreatmentConfirmed ? "" : "tax treatment unconfirmed (shown as pre-tax)."}
@@ -78,7 +79,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                           <span className="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-800" title="Pricing loaded; an admin must activate this province before quoting">standby</span>
                         )}
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums">{formatCents(i.monthlyCents)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{formatCents(i.monthlyCents)}{i.regularMonthlyCents ? <div className="text-xs text-slate-500">regular <s>{formatCents(i.regularMonthlyCents)}</s></div> : null}</td>
                       <td className="px-4 py-2">{termCell(i)}</td>
                       <td className="px-4 py-2">{creditCell(i)}</td>
                     </tr>

@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       <PageHeader title="Partner Submissions" subtitle={`Referrals to ${TELECOM_PARTNER_NAME} (Sarsh Solutions) · admin approval required before anything is emailed`} />
       <Notice ok={sp.ok} error={sp.error} />
       <FilterNote filter={filter} />
-      <p className="mb-4 text-xs text-slate-600">A referral needs recorded customer consent and admin approval before it is emailed. Bell and Rogers referrals are separate and clearly labelled in the email. Duplicate customers are blocked per provider.</p>
+      <p className="mb-4 text-xs text-slate-600">A referral needs recorded customer consent and admin approval before it is emailed. Bell, Rogers and TELUS referrals are separate and clearly labelled in the email. Duplicate customers are blocked per provider.</p>
 
       <form action={submitReferralAction} className="mb-6 grid gap-3 rounded-xl border bg-white p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <h2 className="text-sm font-semibold sm:col-span-2 lg:col-span-4">Submit a referral for approval</h2>
@@ -44,7 +44,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
             {referable.map((q) => <option key={q.id as string} value={q.id as string}>{q.ref as string} - {(q.document as { customer: { businessName: string } }).customer.businessName}</option>)}
           </select></label>
         <label className="block"><span className="mb-1 block text-xs font-semibold text-slate-600">Customer is interested in</span>
-          <select name="provider" required className="w-full rounded-md border px-2 py-1.5"><option value="bell">Bell</option><option value="rogers">Rogers</option></select></label>
+          <select name="provider" required className="w-full rounded-md border px-2 py-1.5"><option value="bell">Bell</option><option value="rogers">Rogers</option><option value="telus">TELUS</option></select></label>
         <label className="block"><span className="mb-1 block text-xs font-semibold text-slate-600">Customer phone (if not on the quote)</span>
           <input name="phone" className="w-full rounded-md border px-2 py-1.5" /></label>
         <label className="flex items-start gap-2 self-end"><input type="checkbox" name="consent" className="mt-1" />
@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
               return (
                 <tr key={id} className="border-t align-top">
                   <td className="px-4 py-2 font-mono text-xs">{r.ref as string}</td>
-                  <td className="px-4 py-2"><ProviderLogo provider={r.provider as "bell" | "rogers"} size="sm" /></td>
+                  <td className="px-4 py-2"><ProviderLogo provider={r.provider as "bell" | "rogers" | "telus"} size="sm" /></td>
                   <td className="px-4 py-2">{d.businessName}</td>
                   <td className="px-4 py-2 font-mono text-xs">{quoteRef.get(r.quote_id as string) ?? ""}</td>
                   <td className="px-4 py-2">{LABEL[r.status as string]}{r.rejection_reason ? <div className="text-xs text-slate-500">{r.rejection_reason as string}</div> : null}</td>

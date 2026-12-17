@@ -9,7 +9,7 @@
 // `confirmed: false` and is NEVER applied by the quote engine (it is shown
 // as a warning instead).
 
-export type ProviderKey = "bell" | "rogers";
+export type ProviderKey = "bell" | "rogers" | "telus";
 export type ProductKind = "internet" | "mobility" | "landline";
 export type ProvinceCode = "ON" | "AB" | "BC" | "QC";
 
@@ -53,6 +53,16 @@ export type CatalogueItem = {
   // Mobility and landline: feature lines shown on every customer-facing surface.
   features?: PlanFeature[];
   notes?: string;
+  // Customer-facing speed wording when the plan states download AND upload
+  // (e.g. "50 Mbps download / 10 Mbps upload"). Falls back to speedMbps.
+  speedText?: string;
+  // Regular (non-promotional) monthly price, shown struck through beside the
+  // promotional price. Informational only: never used in any total.
+  regularMonthlyCents?: number;
+  // "residential": a consumer plan whose use for a business is NOT yet confirmed
+  // by the provider. Such quotes carry a notice and may not be emailed until an
+  // agent/admin confirms business eligibility and authorization.
+  eligibility?: "business" | "residential";
 };
 
 export type BundleRule = {
@@ -119,6 +129,36 @@ function bellInternet(province: "ON" | "QC", speedMbps: number, dollars: number,
 
 const bellOntarioInternet = (speed: number, dollars: number, extra: Partial<CatalogueItem> = {}) => bellInternet("ON", speed, dollars, extra);
 const bellQuebecInternet = (speed: number, dollars: number, extra: Partial<CatalogueItem> = {}) => bellInternet("QC", speed, dollars, extra);
+
+function telusPlan(id: string, name: string, monthlyCents: number, regularCents: number, speedMbps: number, speedText: string, tech: "fibre" | "wireless"): CatalogueItem {
+  return {
+    id,
+    provider: "telus",
+    kind: "internet",
+    name,
+    monthlyCents,
+    regularMonthlyCents: regularCents,
+    provinces: ["AB", "BC"],
+    provincesConfirmed: true,
+    termMonths: null,
+    termConfirmed: false,
+    signupCreditCents: null,
+    creditMonth: null,
+    creditConfirmed: false,
+    noSignupCredit: true,
+    installFeeCents: null,
+    promoExpires: null,
+    active: true,
+    speedMbps,
+    speedText,
+    eligibility: "residential",
+    features: [
+      { text: "Unlimited data for the first two years" },
+      { text: "Pre-authorized payment discounts" },
+    ],
+    notes: `${tech === "wireless" ? "Wireless Home Internet" : "TELUS Internet"}. Residential plan: business eligibility to be confirmed.`,
+  };
+}
 
 // MOCK seed built from the supplied pricing sheet. For local development and
 // tests only - the real source of truth is the admin-edited database.
@@ -302,6 +342,13 @@ export const MOCK_CATALOGUE: Catalogue = {
       coverage: "Global plan with unlimited data",
       features: [{ text: "Global plan with unlimited data" }],
     },
+    // TELUS Internet (Alberta and British Columbia): an alternative where Bell or
+    // Rogers service is unavailable. Supplied plans are RESIDENTIAL / unverified for
+    // business use. No bill credit, contract term or installation fee is added until
+    // TELUS confirms them (termConfirmed false, installFeeCents null, noSignupCredit).
+    telusPlan("telus-internet-50", "TELUS Internet 50", 6000, 9500, 50, "50 Mbps download / 10 Mbps upload", "fibre"),
+    telusPlan("telus-wireless-50", "Wireless Home Internet 50", 6500, 7000, 50, "Up to 50 Mbps download / up to 20 Mbps upload", "wireless"),
+    telusPlan("telus-wireless-100", "Wireless Home Internet 100", 6500, 7500, 100, "Up to 100 Mbps download / up to 20 Mbps upload", "wireless"),
   ],
   bundleRules: [
     {
@@ -368,10 +415,10 @@ export function formatCents(cents: number): string {
   return `${sign}$${Math.floor(abs / 100).toLocaleString("en-CA")}.${String(abs % 100).padStart(2, "0")}`;
 }
 
-// Rogers plans are shown and quoted ONLY once their pricing and provincial
+// Rogers and TELUS plans are shown and quoted ONLY once their pricing and provincial
 // availability are confirmed.
 export function isOffered(item: CatalogueItem): boolean {
-  return item.provider !== "rogers" || item.provincesConfirmed;
+  return item.provider === "bell" || item.provincesConfirmed;
 }
 
 // THE display order for packages: internet first (lowest to highest speed, then

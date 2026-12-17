@@ -71,11 +71,11 @@ export function summarizeCommissions(entries: CommissionEntry[]): {
   all: CommissionTotals & { netReceived: number };
 } {
   const mk = () => ({ ...zero(), netReceived: 0 });
-  const out = { byProvider: { bell: mk(), rogers: mk() }, all: mk() };
+  const out = { byProvider: { bell: mk(), rogers: mk(), telus: mk() }, all: mk() };
   for (const e of entries) {
     for (const bucket of [out.byProvider[e.provider], out.all]) bucket[e.status] += e.cents;
   }
-  for (const b of [out.byProvider.bell, out.byProvider.rogers, out.all]) b.netReceived = b.received - b.charged_back;
+  for (const b of [out.byProvider.bell, out.byProvider.rogers, out.byProvider.telus, out.all]) b.netReceived = b.received - b.charged_back;
   return out;
 }
 

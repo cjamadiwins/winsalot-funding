@@ -30,7 +30,7 @@ describe("Service Availability Checker (internal only)", () => {
   it("never reaches quotes, emails, PDFs or order code", () => {
     const dir = "src/lib/telecom";
     for (const f of readdirSync(dir).filter((x) => /^(quote|order|email|partner|notif)/.test(x) && /\.tsx?$/.test(x))) {
-      expect(readFileSync(`${dir}/${f}`, "utf8"), f).not.toMatch(/TELECOM_AVAILABILITY_URLS|TELECOM_TELUS|ServiceAvailability|Service Availability Checker|telus/i);
+      expect(readFileSync(`${dir}/${f}`, "utf8"), f).not.toMatch(/TELECOM_AVAILABILITY_URLS|TELECOM_TELUS_(BUSINESS|WIRELESS|FIBRE)|ServiceAvailability|Service Availability Checker/i);
     }
     for (const f of ["SubmitOrderButton.tsx", "OrderForm.tsx"]) {
       try { expect(readFileSync(`src/components/telecom/${f}`, "utf8")).not.toMatch(/ServiceAvailability/); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }

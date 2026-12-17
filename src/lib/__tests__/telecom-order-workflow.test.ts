@@ -259,7 +259,7 @@ describe("three notifications on submit", () => {
     expect(a.sent[0].body).toContain("Order email to Sarsh Solutions: Not sent");
   });
   it("a missing partner address records the problem and still saves the order", async () => {
-    repo.getPartnerSettings = async () => ({ ...DEFAULT_PARTNER_SETTINGS, emailByProvider: { bell: null, rogers: null } });
+    repo.getPartnerSettings = async () => ({ ...DEFAULT_PARTNER_SETTINGS, emailByProvider: { bell: null, rogers: null, telus: null } });
     const p = mkPartner();
     const r = await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form(), now, ack: mkAck().ack, partner: p.partner, admin: mkAdmin().admin });
     expect(r).toMatchObject({ ok: true, partnerSent: false, partnerNote: expect.stringMatching(/No partner email/) });

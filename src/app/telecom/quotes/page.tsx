@@ -75,7 +75,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const rows = quotes ?? [];
   return (
     <>
-      <PageHeader title="Customer Quotations" subtitle="Bell, Rogers or side-by-side comparison" />
+      <PageHeader title="Customer Quotations" subtitle="Bell, Rogers, TELUS or side-by-side comparison" />
       <Notice ok={sp.ok} error={sp.error} />
       <FilterNote filter={filter} />
       {lead && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Preparing a quotation for <b>{lead.customer.businessName}</b>. Customer details were filled in from the lead; the quotation will be saved to this lead&apos;s history.</p>}
@@ -103,7 +103,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               return (
                 <tr key={id} className="border-t align-top">
                   <td className="px-4 py-2 font-mono text-xs">{r.ref as string}{revisionOf ? <span className="block text-[10px] text-slate-500">revises {revisionOf}</span> : null}</td>
-                  <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers"} size="sm" />}</td>
+                  <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers" | "telus"} size="sm" />}</td>
                   <td className="px-4 py-2">{(r.document as { customer: { businessName: string } }).customer.businessName}</td>
                   <td className="px-4 py-2">{r.province as string}</td>
                   <td className="px-4 py-2"><span className={`rounded px-1.5 py-0.5 text-xs capitalize ${STATUS_STYLE[status] ?? ""}`}>{status}</span></td>

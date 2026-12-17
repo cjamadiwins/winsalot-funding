@@ -72,7 +72,7 @@ class MemRepo implements TelecomRepo {
   async releaseKeys(referralId: string) { for (const [k, v] of this.keys) if (v === referralId) this.keys.delete(k); }
   async patchReferral(id: string, p: Partial<ReferralRow> & Record<string, unknown>) { Object.assign(this.referrals.get(id)!, p); }
   async getPartnerSettings() { return this.settings; }
-  async savePartnerSettings(s: { bell: string | null; rogers: string | null }) { this.settings.emailByProvider = { bell: s.bell, rogers: s.rogers }; }
+  async savePartnerSettings(s: { bell: string | null; rogers: string | null }) { this.settings.emailByProvider = { ...this.settings.emailByProvider, bell: s.bell, rogers: s.rogers }; }
   async confirmCommissionSale(a: { provider: string; referralId: string; confirmedOn: string }) { this.commissionSales.push(a); }
   async addPayment(a: unknown) { this.payments.push(a); }
   async saveCommissionConfig(c: unknown) { this.commissionConfig = c; }
@@ -249,7 +249,7 @@ describe("admin-only settings and commission actions", () => {
     expect((await savePartnerEmails({ repo, actor: agent, bell: "a@b.ca", rogers: "a@b.ca" })).ok).toBe(false);
     expect((await savePartnerEmails({ repo, actor: admin, bell: "bad", rogers: "a@b.ca" })).ok).toBe(false);
     expect((await savePartnerEmails({ repo, actor: admin, bell: "x@sarshsolutions.ca", rogers: "" })).ok).toBe(true);
-    expect(repo.settings.emailByProvider).toEqual({ bell: "x@sarshsolutions.ca", rogers: null });
+    expect(repo.settings.emailByProvider).toMatchObject({ bell: "x@sarshsolutions.ca", rogers: null });
   });
   it("agents cannot touch any commission operation", async () => {
     const repo = new MemRepo();

@@ -31,7 +31,7 @@ async function actor(admin: boolean): Promise<Actor> {
   return { id: access.user.id, name: access.user.full_name || access.user.email, level: access.level };
 }
 
-const PROVIDERS: ProviderKey[] = ["bell", "rogers"];
+const PROVIDERS: ProviderKey[] = ["bell", "rogers", "telus"];
 const asProvider = (v: FormDataEntryValue | null): ProviderKey | null => (PROVIDERS.includes(v as ProviderKey) ? (v as ProviderKey) : null);
 const text = (f: FormData, k: string, max = 300): string => (typeof f.get(k) === "string" ? (f.get(k) as string).trim().slice(0, max) : "");
 
@@ -67,7 +67,7 @@ export async function saveQuoteAction(body: unknown, emailToCustomer: boolean): 
   const quote = await createQuoteRecord(db, {
     province: parsed.value.input.province, mode: parsed.value.input.mode, customerEmail: parsed.value.customer.email, createdBy: who.id, leadId,
     // Prices, taxes and credits are recomputed here, never trusted from the browser.
-    buildDocument: (ref) => buildQuoteDocument({ ref, issuedOn: today, validityDays: null, customer: parsed.value.customer, input: { ...parsed.value.input, asOf: today }, catalogue: MOCK_CATALOGUE, promotions, revisionOf }),
+    buildDocument: (ref) => buildQuoteDocument({ ref, issuedOn: today, validityDays: null, customer: parsed.value.customer, input: { ...parsed.value.input, asOf: today }, catalogue: MOCK_CATALOGUE, promotions, revisionOf, telusBusinessConfirmed: parsed.value.telusBusinessConfirmed }),
   });
   await createSupabaseTelecomRepo(db).audit({ actorId: who.id, actorName: who.name, entityType: "quote", entityId: quote.id, action: revisionOf ? "revised" : "created", detail: { ref: quote.ref, mode: parsed.value.input.mode, ...(revisionOf ? { revisionOf } : {}) } });
   if (!emailToCustomer) { revalidatePath("/telecom/quotes"); return { ok: true, ref: quote.ref, emailed: false }; }
@@ -255,10 +255,10 @@ export async function setCampaignLinkAction(form: FormData): Promise<void> {
   if (provider === "none") {
     const { error } = await db.from("telecom_campaign_links").delete().eq("campaign_id", campaignId);
     if (error) back("/telecom/settings", "error", "The campaign link could not be removed.");
-  } else if (provider === "bell" || provider === "rogers") {
+  } else if (provider === "bell" || provider === "rogers" || provider === "telus") {
     const { error } = await db.from("telecom_campaign_links").upsert({ campaign_id: campaignId, provider, created_by: who.id });
     if (error) back("/telecom/settings", "error", "The campaign could not be linked. The campaign-links table may not be set up yet.");
-  } else back("/telecom/settings", "error", "Choose Bell, Rogers or none.");
+  } else back("/telecom/settings", "error", "Choose Bell, Rogers, TELUS or none.");
   await createSupabaseTelecomRepo(db).audit({ actorId: who.id, actorName: who.name, entityType: "campaign_link", entityId: campaignId, action: provider === "none" ? "unlinked" : `linked_${provider}` });
-  back("/telecom/settings", "ok", provider === "none" ? "Campaign unlinked from Business Telecom." : `Campaign linked to ${provider === "bell" ? "Bell" : "Rogers"}.`);
+  back("/telecom/settings", "ok", provider === "none" ? "Campaign unlinked from Business Telecom." : `Campaign linked to ${provider === "bell" ? "Bell" : provider === "telus" ? "TELUS" : "Rogers"}.`);
 }
