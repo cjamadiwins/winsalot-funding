@@ -66,6 +66,12 @@ function Provider({ p }: { p: QuoteDocProvider }) {
       {p.internetRows.map((r) => (
         <View key={r.label} style={s.row}><Text>{r.label}</Text><Text>{r.value}</Text></View>
       ))}
+      {p.benefits ? (
+        <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
+          <Text style={{ fontSize: 9, fontWeight: 700, marginBottom: 2 }}>{p.benefits.heading}</Text>
+          {p.benefits.items.map((i) => <Text key={i.label} style={{ fontSize: 8.5 }}>{`${i.label} - ${i.value}`}</Text>)}
+        </View>
+      ) : null}
       {p.lines.map((l) => (
         <View key={l.label} style={s.row}><Text>{l.label} x {l.qty}</Text><Text>{l.total}</Text></View>
       ))}
