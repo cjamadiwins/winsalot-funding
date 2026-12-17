@@ -1,4 +1,4 @@
-import { TELECOM_AVAILABILITY_URLS, TELECOM_PROVIDERS, type TelecomProviderKey } from "@/lib/telecom/config";
+import { TELECOM_AVAILABILITY_URLS, TELECOM_PROVIDERS, TELECOM_TELUS_FIBRE_LABEL, TELECOM_TELUS_FIBRE_NOTE, TELECOM_TELUS_FIBRE_URL, type TelecomProviderKey } from "@/lib/telecom/config";
 
 // INTERNAL ONLY. Shown to Admins and agents on the authenticated Telecom
 // campaign dashboards and quote pages so availability can be verified on the
@@ -23,6 +23,26 @@ export function ServiceAvailabilityButton({ provider }: { provider: TelecomProvi
       {LABELS[provider]}
       <span className="sr-only"> (opens the official {TELECOM_PROVIDERS[provider].name} website in a new tab)</span>
     </a>
+  );
+}
+
+// Bell quoting in Alberta / British Columbia only: preliminary TELUS fibre check
+// (internal verification; not shown to customers).
+export function TelusFibreAvailabilityButton() {
+  return (
+    <div data-telus-fibre-checker>
+      <a
+        href={TELECOM_TELUS_FIBRE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center rounded-md px-4 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-offset-2"
+        style={{ backgroundColor: "#0057B8" }}
+      >
+        {TELECOM_TELUS_FIBRE_LABEL}
+        <span className="sr-only"> (opens the TELUS website in a new tab)</span>
+      </a>
+      <p className="mt-1 text-xs text-slate-600">{TELECOM_TELUS_FIBRE_NOTE}</p>
+    </div>
   );
 }
 

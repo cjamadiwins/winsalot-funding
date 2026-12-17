@@ -182,3 +182,10 @@ export const TELECOM_AVAILABILITY_URLS: Record<TelecomProviderKey, string> = {
   bell: "https://business.bell.ca/shop/small-business/internet/packages",
   rogers: "https://www.rogers.com/business/internet-services/internet",
 };
+
+// INTERNAL ONLY: TELUS fibre availability page, offered next to Bell quoting in
+// Alberta and British Columbia as a preliminary check. Never import into quote,
+// email, PDF or order-summary code, and never show TELUS branding to customers.
+export const TELECOM_TELUS_FIBRE_URL = "https://www.telus.com/en/business/small/internet/business-internet-plans";
+export const TELECOM_TELUS_FIBRE_LABEL = "Check Fibre Availability – AB & BC";
+export const TELECOM_TELUS_FIBRE_NOTE = "Preliminary fibre availability check. Final Bell service eligibility requires confirmation from our sales partner.";
