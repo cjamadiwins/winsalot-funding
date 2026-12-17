@@ -1,5 +1,5 @@
 -- Business Telecom, migration 4 of 4: provider promotions + campaign links.
--- STATUS: NOT APPLIED to production. Requires explicit admin approval first.
+-- STATUS: APPLIED to the production Business Finance project on 2026-12-17 (admin-approved).
 -- ADDITIVE ONLY: two new telecom_ tables with RLS. No existing table, column,
 -- policy or function is altered, and nothing is deleted.
 --
