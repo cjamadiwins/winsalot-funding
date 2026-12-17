@@ -83,9 +83,9 @@ describe("snapshot from the frozen quotation (prices are never taken from the fo
   });
   it("internet option carries the promotional credit once", () => {
     const s = snapshotFromQuote(doc("bell", { bell: { internetId: "bell-on-1000" } }), "bell", 1)!;
-    expect(s.credits).toEqual(["CA$350.00 bill credit applied to your second invoice"]);
+    expect(s.credits).toEqual(["CA$350.00 one-time bill credit applied to your second invoice"]);
     const r = snapshotFromQuote(doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }), "rogers", 1)!;
-    expect(r.credits).toEqual(["CA$600.00 bill credit applied to your second invoice on your Rogers account."]);
+    expect(r.credits).toEqual(["CA$600.00 one-time bill credit applied to your bill"]);
   });
   it("picks the chosen option among alternatives, and rejects an unknown one", () => {
     const d = doc("bell", { bell: { internetIds: ["bell-on-50", "bell-on-100"], layout: "separate" } });

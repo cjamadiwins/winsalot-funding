@@ -1,9 +1,9 @@
 import "server-only";
-import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Page, Text, View, Image, Link, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PHONE_DISPLAY, TELECOM_PHONE_HREF, TELECOM_PHONE_LINE } from "./config";
 import { standardBrandLines, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
@@ -102,12 +102,6 @@ function Provider({ p }: { p: QuoteDocProvider }) {
         <View key={t.name} style={s.row}><Text>{t.name}</Text><Text>{t.amount}</Text></View>
       ))}
       <View style={s.total}><Text>Monthly total (after tax)</Text><Text>{p.monthlyTotal}</Text></View>
-      {(p.billCredits ?? []).map((c) => (
-        <View key={c.text} style={{ marginTop: 6, padding: 6, backgroundColor: "#ecfdf5", borderWidth: 1.5, borderColor: "#15803d" }}>
-          <Text style={{ fontSize: 10, fontWeight: 700, color: "#15803d" }}>{c.text}</Text>
-          <Text style={{ fontSize: 8, color: "#14532d", marginTop: 1 }}>{c.note}</Text>
-        </View>
-      ))}
       {p.oneTime ? (
         <View>
           <Text style={[s.small, { fontWeight: 700 }]}>One-time charges</Text>
@@ -116,6 +110,12 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           <View style={s.total}><Text>One-time total (incl. tax)</Text><Text>{p.oneTime.total}</Text></View>
         </View>
       ) : null}
+      {(p.billCredits ?? []).map((c) => (
+        <View key={c.text} style={{ marginTop: 6, padding: 6, backgroundColor: "#ecfdf5", borderWidth: 1.5, borderColor: "#15803d" }}>
+          <Text style={{ fontSize: 10, fontWeight: 700, color: "#15803d" }}>{c.text}</Text>
+          <Text style={{ fontSize: 8, color: "#14532d", marginTop: 1 }}>{c.note}</Text>
+        </View>
+      ))}
       {p.term ? <Text style={s.small}>{p.term}</Text> : null}
       {p.credits.map((c) => <Text key={c.text} style={s.small}>{c.text}</Text>)}
       {(p.promotions ?? []).map((n) => <Text key={n.id} style={s.small}>{n.detail}</Text>)}
@@ -136,7 +136,9 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
             <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
             <View>
               <Text style={s.brand}>{standardBrandLines()[0]}</Text>
-              {standardBrandLines().slice(1).map((l) => <Text key={l} style={s.brandSub}>{l}</Text>)}
+              {standardBrandLines().slice(1).map((l) => l === TELECOM_PHONE_LINE
+                ? <Text key={l} style={s.brandSub}>Tel: <Link src={TELECOM_PHONE_HREF} style={{ color: "#475569", textDecoration: "underline" }}>{TELECOM_PHONE_DISPLAY}</Link></Text>
+                : <Text key={l} style={s.brandSub}>{l}</Text>)}
             </View>
           </View>
           <View>

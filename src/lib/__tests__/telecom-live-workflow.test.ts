@@ -288,10 +288,10 @@ const docWithPromos = (promotions: Promotion[], over: { province?: "ON" | "QC"; 
 describe("Rogers CA$600 promotion", () => {
   it("is a Rogers-only bill credit and never reaches a Bell quote", () => {
     const doc = docWithPromos([ROGERS_PROMO]);
-    expect(doc.providers.find((p) => p.provider === "bell")!.promotions).toEqual([]);
-    const rogers = doc.providers.find((p) => p.provider === "rogers")!.promotions!;
+    expect((doc.providers.find((p) => p.provider === "bell")!.billCredits ?? []).some((c) => c.text.includes("600"))).toBe(false);
+    const rogers = doc.providers.find((p) => p.provider === "rogers")!.billCredits!;
     expect(rogers).toHaveLength(1);
-    expect(rogers[0].detail).toBe("CA$600.00 bill credit applied to your second invoice on your Rogers account.");
+    expect(rogers[0].text).toBe("CA$600.00 one-time bill credit applied to your bill");
     expect(applicablePromotions([{ ...ROGERS_PROMO, provider: "bell" }], { provider: "rogers", province: "ON", asOf: "2026-12-17" })).toEqual([]);
   });
   it("never changes any total, tax or saving", () => {
@@ -343,7 +343,7 @@ describe("branding and customer email", () => {
       expect(body).toContain("Business Telecommunications Solutions");
       expect(body).toContain("Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
       expect(body).toContain("not presented as a directly authorized Bell or Rogers dealer");
-      expect(body).toContain("CA$600.00 bill credit applied to your second invoice on your Rogers account.");
+      expect(body).toContain("CA$600.00 one-time bill credit applied to your bill");
       expect(body).toContain("/unsubscribe/abc");
     }
     expect(html).toContain("https://example.test/telecom-logos/bell-logo.jpg");
@@ -479,14 +479,15 @@ describe("Rogers quotation matches the Bell template", () => {
   const bell = mkDoc("ON", "bell", { bell: { internetId: "bell-on-100" } }).providers[0];
   it("same rows in the same order, with the CA$600.00 bill credit as the promotional credit", () => {
     expect(rogers.internetRows.map((r) => r.label)).toEqual(bell.internetRows.map((r) => r.label));
-    expect(rogers.internetRows.map((r) => r.label)).toEqual(["Internet speed", "Monthly cost (before tax)", "Contract length", "Promotional credit"]);
-    expect(Object.fromEntries(rogers.internetRows.map((r) => [r.label, r.value]))).toMatchObject({ "Internet speed": "1.5 Gbps", "Monthly cost (before tax)": "$80.00", "Promotional credit": "CA$600.00 bill credit applied to your second invoice" });
+    expect(rogers.internetRows.map((r) => r.label)).toEqual(["Internet speed", "Monthly cost (before tax)", "Contract length"]);
+    expect(Object.fromEntries(rogers.internetRows.map((r) => [r.label, r.value]))).toMatchObject({ "Internet speed": "1.5 Gbps", "Monthly cost (before tax)": "$80.00" });
+    expect(rogers.billCredits?.map((c) => c.text)).toEqual(["CA$600.00 one-time bill credit applied to your bill"]);
     expect(rogers.accent).toBe("#DA291C");
     expect(rogers.taxes).toEqual([{ name: "HST", amount: "$10.40" }]);
     expect(rogers.monthlyTotal).toBe("$90.40"); // the credit never changes the monthly total
   });
   it("shows only the single sentence - no eligibility request, no month of application", () => {
-    expect(rogers.promotions?.map((n) => n.detail)).toEqual(["CA$600.00 bill credit applied to your second invoice on your Rogers account."]);
+    expect(rogers.billCredits?.map((c) => c.text)).toEqual(["CA$600.00 one-time bill credit applied to your bill"]);
     const all = JSON.stringify(rogers);
     expect(all).not.toMatch(/confirm (your )?eligib|eligibility (is )?(not )?(yet )?confirmed|month 2|in month/i);
     expect(rogers.notes.join(" ")).not.toMatch(/sign-up credit/);
@@ -498,7 +499,7 @@ describe("Rogers quotation matches the Bell template", () => {
     const text = buildQuoteEmailText(both, "Test Agent").body;
     const html = buildQuoteEmailHtml(both, "Test Agent", { siteUrl: "https://example.test" });
     for (const out of [text, html]) {
-      expect(out).toContain("CA$600.00 bill credit applied to your second invoice on your Rogers account.");
+      expect(out).toContain("CA$600.00 one-time bill credit applied to your bill");
       expect(out).toContain("$90.40");
       expect(out).toContain(QUOTE_DISCLAIMER);
       expect(out).not.toMatch(/confirm (your )?eligib/i);

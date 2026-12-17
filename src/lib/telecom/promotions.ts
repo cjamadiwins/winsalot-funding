@@ -65,6 +65,12 @@ export function oneTimeCreditText(cents: number): string {
   return `${cad(cents)} one-time bill credit ${CREDIT_TIMING}`;
 }
 
+// Rogers Business Internet CA$600 credit, shown in the same green box as the
+// Bell Landline credit. Rogers' wording is "applied to your bill".
+export function oneTimeBillCreditText(cents: number): string {
+  return `${cad(cents)} one-time bill credit applied to your bill`;
+}
+
 function cad(cents: number): string {
   return `CA$${(cents / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

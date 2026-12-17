@@ -123,7 +123,7 @@ describe("submitOrder", () => {
     const o = repo.orders.get(r.id)!;
     expect([o.submittedBy, o.submittedAt, o.status]).toEqual([agentA.id, now, "order_submitted"]);
     expect(o.snapshot.subtotal).toBe("$69.95");
-    expect(o.snapshot.credits).toEqual(["CA$350.00 bill credit applied to your second invoice"]);
+    expect(o.snapshot.credits).toEqual(["CA$350.00 one-time bill credit applied to your second invoice"]);
     expect(o.ackEmailId).toBe("email-1");
     expect(repo.notifications).toEqual([{ title: `New Bell order ${r.ref}`, body: expect.stringContaining("Test Bakery Ltd."), linkPath: `/telecom/orders/${r.id}` }]);
     expect(repo.events[0].status).toBe("order_submitted");
@@ -233,7 +233,7 @@ describe("three notifications on submit", () => {
     expect(m.filename).toMatch(/\.pdf$/);
     for (const text of [m.body, m.html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'")]) {
       for (const needle of [r.ref, "Pat Tester", "Test Bakery Ltd.", "pat@test-bakery.invalid", "416-555-0100", "1 Test St", "Same as service address", "Floor 2", "Sam Site", "416-555-0111",
-        "$69.95", "Monthly total (after tax)", "Contract term", "Promotional bill credits", "CA$350.00 bill credit", "Call first", "send the service agreement directly to the customer", "Hello Mr. Singh"]) {
+        "$69.95", "Monthly total (after tax)", "Contract term", "Promotional bill credits", "CA$350.00 one-time bill credit", "Call first", "send the service agreement directly to the customer", "Hello Mr. Singh"]) {
         expect(text, needle).toContain(needle);
       }
       expect(text).not.toMatch(/commission|earning/i);

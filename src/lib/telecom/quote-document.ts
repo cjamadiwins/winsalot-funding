@@ -4,8 +4,8 @@
 // run against the catalogue - never from client-supplied numbers.
 import { formatCents, itemsFor, type Catalogue, type PlanFeature, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type ProviderQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
-import { TELECOM_BRAND_LINES, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
-import { applicablePromotions, creditText, oneTimeCreditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
+import { brandLinesHtml, TELECOM_BRAND_LINES, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
+import { applicablePromotions, creditText, oneTimeBillCreditText, oneTimeCreditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
   businessName: string;
@@ -150,13 +150,17 @@ export function buildQuoteDocument(args: {
           },
         ]
       : [];
-    const promoNotices = applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: internetId ?? undefined, asOf: input.asOf }).map(promotionNotice);
-    // Same rows as every provider: the promotional credit row shows the provider's bill credit.
-    if (promoNotices.length) {
-      const row = internetRows.find((r) => r.label === "Promotional credit");
-      const value = promoNotices.map((n) => n.headline).join(", ");
-      if (row) row.value = value;
-      else internetRows.push({ label: "Promotional credit", value });
+    const applicablePromos = applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: internetId ?? undefined, asOf: input.asOf });
+    const promoNotices = applicablePromos.map(promotionNotice);
+    // Internet credits (Bell CA$350, Rogers CA$600) are shown in the same green
+    // one-time credit box as the Bell Landline credit - once, never in the price.
+    const internetBillCredits = [
+      ...q.credits.filter((c) => c.kind === "internet" && c.applied).map((c) => ({ text: oneTimeCreditText(c.cents), note: BILL_CREDIT_NOT_DEDUCTED_NOTE })),
+      ...applicablePromos.map((p) => ({ text: oneTimeBillCreditText(p.amountCents), note: BILL_CREDIT_NOT_DEDUCTED_NOTE })),
+    ];
+    if (internetBillCredits.length) {
+      const i = internetRows.findIndex((r) => r.label === "Promotional credit");
+      if (i >= 0) internetRows.splice(i, 1);
     }
     // Benefits block: internet options only. The waived installation fee is shown, never totalled.
     const creditRow = internetRows.find((r) => r.label === "Promotional credit")?.value;
@@ -174,8 +178,11 @@ export function buildQuoteDocument(args: {
     const planDetails = q.lines
       .map((l) => ({ plan: l.qty > 1 ? `${l.label} x ${l.qty}` : l.label, features: catalogue.items.find((i) => i.id === l.itemId)?.features ?? [] }))
       .filter((d) => d.features.length > 0);
-    const isBillCredit = (c: (typeof q.credits)[number]) => c.kind === "landline" && c.applied;
-    const billCredits = q.credits.filter(isBillCredit).map((c) => ({ text: oneTimeCreditText(c.cents), note: BILL_CREDIT_NOT_DEDUCTED_NOTE }));
+    const isBillCredit = (c: (typeof q.credits)[number]) => (c.kind === "landline" || c.kind === "internet") && c.applied;
+    const billCredits = [
+      ...internetBillCredits,
+      ...q.credits.filter((c) => c.kind === "landline" && c.applied).map((c) => ({ text: oneTimeCreditText(c.cents), note: BILL_CREDIT_NOT_DEDUCTED_NOTE })),
+    ];
     return {
       provider: q.provider,
       providerName: meta.name,
@@ -193,7 +200,7 @@ export function buildQuoteDocument(args: {
       // The provider's promotion stands in for the "sign-up credit to be confirmed" note.
       notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit to be confirmed/.test(w)) : q.warnings,
       errors: q.errors,
-      promotions: promoNotices,
+      promotions: [],
       ...(planDetails.length ? { planDetails } : {}),
       ...(billCredits.length ? { billCredits } : {}),
       ...(benefits ? { benefits } : {}),
@@ -342,7 +349,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
 <img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.providerName)}" height="32" style="height:32px;display:block;margin-bottom:8px">
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (after tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
-${planDetails}${billCredits}${benefits}${oneTime}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
+${planDetails}${benefits}${oneTime}${billCredits}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
@@ -355,7 +362,7 @@ ${doc.comparison ? `<p><strong>${esc(doc.comparison)}</strong></p>` : ""}
 ${doc.validUntil ? `<p style="font-size:13px">This quotation is valid until ${esc(doc.validUntil)}.</p>` : ""}
 <p style="font-size:12px;color:#475569">${esc(doc.disclaimer)}</p>
 <p>Reply to this email with any questions, or to let us know you would like to proceed.</p>
-<p>${esc(senderName)}<br>${brand.map(esc).join("<br>")}</p>
+<p>${esc(senderName)}<br>${brandLinesHtml(brand, esc)}</p>
 <p style="font-size:11px;color:#94a3b8">${esc(TELECOM_NOT_DEALER_NOTICE)}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;
