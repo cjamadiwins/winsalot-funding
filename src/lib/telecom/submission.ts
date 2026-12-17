@@ -135,8 +135,8 @@ export function buildPartnerEmailText(args: {
   sentByName: string;
 }): { subject: string; body: string } {
   const d = args.draft;
-  const provider = d.provider === "bell" ? "Bell Business" : "Rogers Business";
-  const tag = d.provider === "bell" ? "BELL" : "ROGERS";
+  const provider = d.provider === "bell" ? "Bell Business" : d.provider === "telus" ? "TELUS Internet" : "Rogers Business";
+  const tag = d.provider === "bell" ? "BELL" : d.provider === "telus" ? "TELUS" : "ROGERS";
   const body = [
     `Hello ${args.partnerName},`,
     "",

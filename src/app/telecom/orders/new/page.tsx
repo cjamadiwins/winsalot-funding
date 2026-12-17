@@ -51,7 +51,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
             {rows.map((r) => (
               <tr key={r.id as string} className="border-t">
                 <td className="px-4 py-2 font-mono text-xs">{r.ref as string}</td>
-                <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers"} size="sm" />}</td>
+                <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers" | "telus"} size="sm" />}</td>
                 <td className="px-4 py-2">{(r.document as QuoteDocument).customer.businessName}</td>
                 <td className="px-4 py-2">{r.province as string}</td>
                 <td className="px-4 py-2 text-right"><a href={`/telecom/orders/new?quote=${r.id}${filter === "all" ? "" : `&provider=${filter}`}`} className="rounded-md bg-emerald-700 px-3 py-1 text-xs font-semibold text-white">Start order</a></td>

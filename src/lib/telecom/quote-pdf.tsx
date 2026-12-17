@@ -3,8 +3,8 @@ import { Document, Page, Text, View, Image, Link, StyleSheet, renderToBuffer } f
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PHONE_DISPLAY, TELECOM_PHONE_HREF, TELECOM_PHONE_LINE } from "./config";
-import { standardBrandLines, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
+import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN, TELECOM_PHONE_DISPLAY, TELECOM_PHONE_HREF, TELECOM_PHONE_LINE } from "./config";
+import { dealerNoticeFor, standardBrandLines, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
 // section carries its own accent colour and its logo ONLY when an approved
@@ -35,7 +35,7 @@ const s = StyleSheet.create({
 });
 
 const logoCache = new Map<string, { data: Buffer; format: "jpg" }>();
-function logoSource(provider: "bell" | "rogers") {
+function logoSource(provider: QuoteDocProvider["provider"]) {
   const asset = TELECOM_LOGO_ASSETS[provider];
   if (!asset) return null;
   let hit = logoCache.get(asset);
@@ -56,6 +56,7 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
           <Image src={logo} style={[s.provLogo, { width: 26 * TELECOM_LOGO_ASPECT[p.provider] }]} />
           <Text style={[s.provName, { color: p.accent }]}>{p.providerName}</Text>
+          {p.provider === "telus" ? <View style={{ position: "absolute", left: 0, right: 0, bottom: -2, height: 2, backgroundColor: TELUS_GREEN }} /> : null}
         </View>
       ) : (
         <View style={[s.provBar, { backgroundColor: p.accent }]}>
@@ -135,8 +136,8 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
             <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
             <View>
-              <Text style={s.brand}>{standardBrandLines()[0]}</Text>
-              {standardBrandLines().slice(1).map((l) => l === TELECOM_PHONE_LINE
+              <Text style={s.brand}>{standardBrandLines(doc)[0]}</Text>
+              {standardBrandLines(doc).slice(1).map((l) => l === TELECOM_PHONE_LINE
                 ? <Text key={l} style={s.brandSub}>Tel: <Link src={TELECOM_PHONE_HREF} style={{ color: "#475569", textDecoration: "underline" }}>{TELECOM_PHONE_DISPLAY}</Link></Text>
                 : <Text key={l} style={s.brandSub}>{l}</Text>)}
             </View>
@@ -162,7 +163,7 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
         {doc.comparison ? <Text style={[s.small, { marginTop: 8, fontWeight: 700 }]}>{doc.comparison}</Text> : null}
 
         <Text style={[s.small, { marginTop: 14 }]}>{doc.disclaimer}</Text>
-        <Text style={s.footer} fixed>{TELECOM_NOT_DEALER_NOTICE}</Text>
+        <Text style={s.footer} fixed>{dealerNoticeFor(doc)}</Text>
       </Page>
     </Document>
   );

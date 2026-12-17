@@ -4,6 +4,7 @@
 // sendLeadgenEmail (logged + delivery-tracked), wired in once the telecom
 // tables are approved.
 import type { ProviderKey } from "./catalogue";
+import { providerLabel } from "./order";
 import {
   buildPartnerEmailText, canSendToPartner, findDuplicate, validateSubmission,
   type SubmissionDraft, type SubmissionStatus,
@@ -25,7 +26,9 @@ export const DEFAULT_PARTNER_SETTINGS: PartnerSettings = {
   partnerName: "Harsimran Singh",
   partnerTitle: "Mr.",
   company: "Sarsh Solutions",
-  emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: "harsimran@sarshsolutions.ca" },
+  // TELUS: no partner relationship is confirmed, so no recipient is configured and
+  // TELUS referrals/orders can never be forwarded to anyone.
+  emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: "harsimran@sarshsolutions.ca", telus: null },
 };
 
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
@@ -85,7 +88,7 @@ export async function forwardReferral(args: {
   const problems = validateSubmission(r.draft);
   if (problems.length) return { ok: false, reason: problems[0] };
   const to = resolvePartnerRecipient(args.settings, r.draft.provider);
-  if (!to) return { ok: false, reason: `No partner email is configured for ${r.draft.provider === "bell" ? "Bell" : "Rogers"} referrals.` };
+  if (!to) return { ok: false, reason: `No partner email is configured for ${providerLabel(r.draft.provider)} referrals.` };
   const dup = findDuplicate(r.draft, args.others.filter((o) => o.id !== r.id));
   if (dup) return { ok: false, reason: "A referral for this customer already exists." };
   const { subject, body } = buildPartnerEmailText({

@@ -13,7 +13,7 @@ export function isTelecomEnabled(env: Record<string, string | undefined> = proce
 
 export const TELECOM_BASE_PATH = "/telecom";
 
-export type TelecomProviderKey = "bell" | "rogers";
+export type TelecomProviderKey = "bell" | "rogers" | "telus";
 
 // Brand accents only. No logo is bundled until Winsalot supplies approved
 // artwork and confirms brand-usage permission; until then providers render
@@ -24,7 +24,13 @@ export const TELECOM_PROVIDERS: Record<
 > = {
   bell: { key: "bell", name: "Bell Business", accent: "#00549A", accentSoft: "#e6f0f9", href: "/telecom/bell", tagline: "Business Internet, Landline" },
   rogers: { key: "rogers", name: "Rogers Business", accent: "#DA291C", accentSoft: "#fdeceb", href: "/telecom/rogers", tagline: "Business Internet, Mobility" },
+  // TELUS purple #4B286D with green #66CC00 as the secondary accent. Alberta and
+  // British Columbia only, offered when Bell or Rogers service is unavailable.
+  telus: { key: "telus", name: "TELUS Internet", accent: "#4B286D", accentSoft: "#f1ebf6", href: "/telecom/telus", tagline: "Internet, Wireless Home Internet (AB & BC)" },
 };
+
+// Secondary TELUS brand colour (green), used for rules and highlights beside the purple.
+export const TELUS_GREEN = "#66CC00";
 
 export type TelecomProvinceStatus = "active" | "initial" | "planned" | "standby" | "excluded";
 
@@ -89,7 +95,7 @@ export const TELECOM_INTERNET_BENEFITS = {
   installLabel: "Professional installation",
   // Original (waived) installation fee per provider; shown struck through
   // with FREE beside it and never added to any total.
-  installWaivedCents: { bell: 12500, rogers: 9999 },
+  installWaivedCents: { bell: 12500, rogers: 9999 },  // Bell and Rogers only: no TELUS installation terms are stated
 } as const;
 
 // Standard branding block for every customer-facing Bell and Rogers telecom
@@ -113,6 +119,7 @@ export const TELECOM_NAV_LINKS: TelecomNavLink[] = [
   { label: "Telecom Overview", href: "/telecom" },
   { label: "Bell Business", href: "/telecom/bell" },
   { label: "Rogers Business", href: "/telecom/rogers" },
+  { label: "TELUS Internet", href: "/telecom/telus" },
   { label: "Telecom Call Lists", href: "/telecom/call-lists" },
   { label: "Pricing Catalogue", href: "/telecom/pricing" },
   { label: "Customer Quotations", href: "/telecom/quotes" },
@@ -136,6 +143,7 @@ export const TELECOM_ADMIN_NAV_LINKS: TelecomNavLink[] = [
 export const TELECOM_LOGO_ASSETS: Record<TelecomProviderKey, string | null> = {
   bell: "/telecom-logos/bell-logo.jpg",
   rogers: "/telecom-logos/rogers-logo.jpg",
+  telus: "/telecom-logos/telus-logo.jpg",
 };
 
 // Width / height of each logo file (margins trimmed, artwork and brand colours
@@ -144,28 +152,30 @@ export const TELECOM_LOGO_ASSETS: Record<TelecomProviderKey, string | null> = {
 export const TELECOM_LOGO_ASPECT: Record<TelecomProviderKey, number> = {
   bell: 727 / 458,
   rogers: 996 / 294,
+  telus: 1007 / 198,
 };
 
 export type TelecomProviderFilter = TelecomProviderKey | "all";
 
 export function parseProviderFilter(value: string | string[] | undefined | null): TelecomProviderFilter {
   const v = Array.isArray(value) ? value[0] : value;
-  return v === "bell" || v === "rogers" ? v : "all";
+  return v === "bell" || v === "rogers" || v === "telus" ? v : "all";
 }
 
 // Saved Quotations list filter (independent of the campaign switcher).
-export type QuoteListFilter = "all" | "bell" | "rogers" | "both";
+export type QuoteListFilter = "all" | "bell" | "rogers" | "telus" | "both";
 export const QUOTE_LIST_FILTERS: { key: QuoteListFilter; label: string }[] = [
   { key: "all", label: "All Quotations" },
   { key: "bell", label: "Bell" },
   { key: "rogers", label: "Rogers" },
+  { key: "telus", label: "TELUS" },
   { key: "both", label: "Bell & Rogers" },
 ];
 // Stored quote mode for each filter ("compare" = Bell & Rogers combined).
-export const QUOTE_LIST_MODE: Record<Exclude<QuoteListFilter, "all">, "bell" | "rogers" | "compare"> = { bell: "bell", rogers: "rogers", both: "compare" };
+export const QUOTE_LIST_MODE: Record<Exclude<QuoteListFilter, "all">, "bell" | "rogers" | "telus" | "compare"> = { bell: "bell", rogers: "rogers", telus: "telus", both: "compare" };
 export function parseQuoteListFilter(value: string | string[] | undefined | null): QuoteListFilter {
   const v = Array.isArray(value) ? value[0] : value;
-  return v === "bell" || v === "rogers" || v === "both" ? v : "all";
+  return v === "bell" || v === "rogers" || v === "telus" || v === "both" ? v : "all";
 }
 
 // HTML for brand/signature lines: escaped, with the phone number as a tap-to-call link.
@@ -178,7 +188,7 @@ export function brandLinesHtml(lines: readonly string[], esc: (v: string) => str
 // INTERNAL ONLY: the providers' own business-internet availability pages,
 // opened from the Service Availability Checker on the Bell/Rogers campaign
 // pages. Never import these into quote, email, PDF or order-summary code.
-export const TELECOM_AVAILABILITY_URLS: Record<TelecomProviderKey, string> = {
+export const TELECOM_AVAILABILITY_URLS: Record<"bell" | "rogers", string> = {
   bell: "https://business.bell.ca/shop/small-business/internet/packages",
   rogers: "https://www.rogers.com/business/internet-services/internet",
 };
@@ -189,3 +199,20 @@ export const TELECOM_AVAILABILITY_URLS: Record<TelecomProviderKey, string> = {
 export const TELECOM_TELUS_FIBRE_URL = "https://www.telus.com/en/business/small/internet/business-internet-plans";
 export const TELECOM_TELUS_FIBRE_LABEL = "Check Fibre Availability – AB & BC";
 export const TELECOM_TELUS_FIBRE_NOTE = "Preliminary fibre availability check. Final Bell service eligibility requires confirmation from our sales partner.";
+
+// TELUS quotes. TELUS is NOT a confirmed sales-partner relationship, so none of
+// the Bell/Rogers partner wording is ever reused for it.
+export const TELUS_BRAND_LINES = [
+  "Winsalot Corp.",
+  "Business Telecommunications Solutions",
+  TELECOM_PHONE_LINE,
+] as const;
+export const TELUS_NOT_AUTHORIZED_NOTICE =
+  "Winsalot Corp. is not presented as an authorized TELUS dealer, reseller or sales partner. TELUS service is subject to service availability, eligibility and final approval by TELUS.";
+export const TELUS_RESIDENTIAL_NOTICE =
+  "These TELUS plans are residential plans. Their eligibility for business use is subject to confirmation by TELUS.";
+// INTERNAL ONLY (quote builder): TELUS availability pages.
+export const TELECOM_TELUS_BUSINESS_URL = TELECOM_TELUS_FIBRE_URL;
+export const TELECOM_TELUS_WIRELESS_URL = "https://www.telus.com/WirelessHomeInternet";
+export const TELECOM_TELUS_BUSINESS_LABEL = "TELUS – Business Internet Availability";
+export const TELECOM_TELUS_WIRELESS_LABEL = "TELUS – Wireless Home Internet Availability";

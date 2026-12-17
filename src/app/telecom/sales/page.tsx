@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const filter = parseProviderFilter((await searchParams).provider);
   const access = await requireTelecomUser();
   const scope = statsScopeFor(access);
-  const providers = (["bell", "rogers"] as const).filter((p) => filter === "all" || filter === p);
+  const providers = (["bell", "rogers", "telus"] as const).filter((p) => filter === "all" || filter === p);
   const db = getSupabaseAdmin();
   const stats = Object.fromEntries(await Promise.all(providers.map(async (p) => [p, await loadProviderStats(db, p, scope)] as const)));
   // Order counts per tracking status (counts only; null = orders table not set up yet).

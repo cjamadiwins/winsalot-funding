@@ -31,7 +31,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
   await requireTelecomAdmin();
   const sp = await searchParams;
   const currentMonth = new Date().toISOString().slice(0, 7);
-  const providers: TelecomProviderKey[] = ["bell", "rogers"];
+  const providers: TelecomProviderKey[] = ["bell", "rogers", "telus"];
   // Session client: the commission tables' policies admit admins only.
   const db = await createSupabaseServerClient();
   const [{ data: cfgRows }, { data: saleRows }, { data: payRows }] = await Promise.all([
@@ -59,7 +59,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
                 <ProviderLogo provider={p} showName />
               </div>
               {!report.configured ? (
-                <p className="p-4 text-sm text-slate-700">{report.reason} Bell&apos;s structure is not applied to Rogers; an admin must enter Rogers&apos; confirmed structure first.</p>
+                <p className="p-4 text-sm text-slate-700">{report.reason} Bell&apos;s structure is not applied to other providers; an admin must enter this provider&apos;s confirmed structure first.</p>
               ) : (
                 <div className="space-y-5 p-4">
                   {!report.config.confirmedByPartner && (

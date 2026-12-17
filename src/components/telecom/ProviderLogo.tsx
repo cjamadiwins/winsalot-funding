@@ -35,7 +35,7 @@ export default function ProviderLogo({
           style={{ backgroundColor: p.accent }}
           aria-label={p.name}
         >
-          {provider === "bell" ? "Bell" : "Rogers"}
+          {provider === "bell" ? "Bell" : provider === "telus" ? "TELUS" : "Rogers"}
         </span>
       )}
       {showName && <span className="text-sm font-semibold text-slate-800">{p.name}</span>}

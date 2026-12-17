@@ -14,6 +14,7 @@ function bannerAmount(cents: number): string {
 // Display only: the credit itself is applied by the quote engine, never here.
 export default function PromotionBanner({ provider, promotions, asOf }: { provider: ProviderKey; promotions: Promotion[]; asOf: string }) {
   const meta = TELECOM_PROVIDERS[provider];
+  if (provider === "telus") return null; // no TELUS credit is offered
   const cfg = TELECOM_CREDIT_BANNERS[provider];
   let cents: number = cfg.amountCents;
   if (provider === "rogers") {

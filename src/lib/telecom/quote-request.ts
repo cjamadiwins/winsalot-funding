@@ -5,7 +5,7 @@ import type { QuoteCustomer } from "./quote-document";
 import type { ProviderSelection, QuoteInput } from "./quote-engine";
 
 const PROVINCES: ProvinceCode[] = ["ON", "AB", "BC", "QC"];
-const MODES = ["bell", "rogers", "compare"] as const;
+const MODES = ["bell", "rogers", "telus", "compare"] as const;
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const qty = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 50 ? (v as number) : 0);
@@ -25,7 +25,7 @@ function selection(v: unknown): ProviderSelection {
   };
 }
 
-export function parseQuoteBody(json: unknown): { ok: true; value: { customer: QuoteCustomer; input: Omit<QuoteInput, "asOf">; leadId: string | null; reviseOf: string | null } } | { ok: false; error: string } {
+export function parseQuoteBody(json: unknown): { ok: true; value: { customer: QuoteCustomer; input: Omit<QuoteInput, "asOf">; leadId: string | null; reviseOf: string | null; telusBusinessConfirmed: boolean } } | { ok: false; error: string } {
   if (!json || typeof json !== "object") return { ok: false, error: "Invalid request." };
   const o = json as Record<string, unknown>;
   if (!PROVINCES.includes(o.province as ProvinceCode)) return { ok: false, error: "Unsupported province." };
@@ -40,6 +40,7 @@ export function parseQuoteBody(json: unknown): { ok: true; value: { customer: Qu
     value: {
       leadId,
       reviseOf,
+      telusBusinessConfirmed: o.telusBusinessConfirmed === true,
       customer: {
         businessName: str(c.businessName, 120),
         contactName: str(c.contactName, 120),
@@ -51,7 +52,7 @@ export function parseQuoteBody(json: unknown): { ok: true; value: { customer: Qu
       input: {
         province: o.province as ProvinceCode,
         mode: o.mode as QuoteInput["mode"],
-        selections: { bell: selection(sel.bell), rogers: selection(sel.rogers) },
+        selections: { bell: selection(sel.bell), rogers: selection(sel.rogers), telus: selection(sel.telus) },
         currentMonthlyBillCents: bill,
       },
     },

@@ -100,7 +100,7 @@ export function cleanOrderForm(raw: Partial<Record<keyof OrderFormInput, unknown
     serviceAddress, businessAddressSame: same, businessAddress: same ? serviceAddress : s("businessAddress", 300),
     unitOrFloor: s("unitOrFloor", 40), siteContactName: s("siteContactName"), siteContactNumber: s("siteContactNumber", 40),
     province: s("province", 2).toUpperCase(), postalCode: normalizePostalCode(s("postalCode", 12)),
-    provider: raw.provider === "rogers" ? "rogers" : "bell",
+    provider: raw.provider === "rogers" ? "rogers" : raw.provider === "telus" ? "telus" : "bell",
     optionIndex: Number.isInteger(raw.optionIndex) && (raw.optionIndex as number) > 0 ? (raw.optionIndex as number) : 1,
     notes: s("notes", 1000), consentGiven: raw.consentGiven === true,
   };
@@ -168,7 +168,7 @@ export function snapshotFromQuote(doc: QuoteDocument, provider: ProviderKey, opt
 }
 
 export function providerLabel(p: ProviderKey): string {
-  return p === "bell" ? "Bell" : "Rogers";
+  return p === "bell" ? "Bell" : p === "telus" ? "TELUS" : "Rogers";
 }
 
 // ------------------------------------------------------- duplicate keys
@@ -236,7 +236,7 @@ export function buildOrderConfirmationText(d: OrderEmailData, opts: { unsubscrib
 }
 
 const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C" };
+const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C", telus: "#4B286D" };
 
 // Same branded layout as the quotation email: Winsalot header, the provider's
 // own logo (absolute URL under siteUrl) and accent, brand lines, dealer notice.

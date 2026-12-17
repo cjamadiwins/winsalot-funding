@@ -4,7 +4,7 @@
 // run against the catalogue - never from client-supplied numbers.
 import { formatCents, itemsFor, type Catalogue, type PlanFeature, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type ProviderQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
-import { brandLinesHtml, TELECOM_BRAND_LINES, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
+import { brandLinesHtml, TELECOM_BRAND_LINES, TELUS_BRAND_LINES, TELUS_GREEN, TELUS_NOT_AUTHORIZED_NOTICE, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
 import { applicablePromotions, creditText, oneTimeBillCreditText, oneTimeCreditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
@@ -79,6 +79,8 @@ export type QuoteDocument = {
 };
 
 export type QuoteRequestSnapshot = {
+  // TELUS quotes only: an agent/admin confirmed business eligibility and authorization.
+  telusBusinessConfirmed?: boolean;
   province: ProvinceCode;
   mode: QuoteInput["mode"];
   selections: QuoteInput["selections"];
@@ -97,8 +99,18 @@ export function signatureSenderLines(senderName: string): string[] {
   return !name || /^winsalot(\s+corp\.?)?$/i.test(name) ? [] : [name];
 }
 
-export function standardBrandLines(): string[] {
-  return [...TELECOM_BRAND_LINES];
+export function standardBrandLines(doc?: Pick<QuoteDocument, "providers">): string[] {
+  // A TELUS-only quotation never carries the Bell/Rogers "sales partner" line.
+  return isTelusOnly(doc) ? [...TELUS_BRAND_LINES] : [...TELECOM_BRAND_LINES];
+}
+
+export function isTelusOnly(doc?: Pick<QuoteDocument, "providers">): boolean {
+  return !!doc && doc.providers.length > 0 && doc.providers.every((p) => p.provider === "telus");
+}
+
+// Footer / closing notice: TELUS-only quotes use the not-authorized wording.
+export function dealerNoticeFor(doc: Pick<QuoteDocument, "providers">): string {
+  return isTelusOnly(doc) ? TELUS_NOT_AUTHORIZED_NOTICE : TELECOM_NOT_DEALER_NOTICE;
 }
 
 export const ALTERNATIVES_NOTE = "The options below are alternatives - please choose one. Their monthly prices are not added together.";
@@ -128,6 +140,7 @@ export function buildQuoteDocument(args: {
   catalogue: Catalogue;
   promotions?: Promotion[];
   revisionOf?: string;
+  telusBusinessConfirmed?: boolean;
 }): QuoteDocument {
   const { input, catalogue } = args;
   const result: QuoteResult = buildQuote(input, catalogue);
@@ -143,9 +156,11 @@ export function buildQuoteDocument(args: {
     const internet = internetId ? itemsFor(catalogue, q.provider, "internet", input.province, input.asOf).find((i) => i.id === internetId) : undefined;
     const internetRows: QuoteDocRow[] = internet
       ? [
-          { label: "Internet speed", value: internet.speedMbps ? (internet.speedMbps >= 1000 ? `${internet.speedMbps / 1000} Gbps` : `${internet.speedMbps} Mbps`) : internet.name },
+          { label: "Internet speed", value: internet.speedText ? internet.speedText : internet.speedMbps ? (internet.speedMbps >= 1000 ? `${internet.speedMbps / 1000} Gbps` : `${internet.speedMbps} Mbps`) : internet.name },
           { label: "Monthly cost (before tax)", value: formatCents(internet.monthlyCents) },
-          { label: "Contract length", value: internet.termMonths && internet.termConfirmed ? `${internet.termMonths} months` : `${TELECOM_CONTRACT_TERM_MONTHS} months` },
+          ...(internet.regularMonthlyCents ? [{ label: "Regular price (before tax)", value: formatCents(internet.regularMonthlyCents) }] : []),
+          // TELUS: no contract commitment is stated until TELUS confirms one.
+          ...(q.provider === "telus" ? [] : [{ label: "Contract length", value: internet.termMonths && internet.termConfirmed ? `${internet.termMonths} months` : `${TELECOM_CONTRACT_TERM_MONTHS} months` }]),
           ...(internet.noSignupCredit ? [] : [{
             label: "Promotional credit",
             value:
@@ -172,12 +187,13 @@ export function buildQuoteDocument(args: {
     // Benefits block: internet options only. The waived installation fee is shown, never totalled.
     const creditRow = internetRows.find((r) => r.label === "Promotional credit")?.value;
     const hasRealCredit = !!creditRow && creditRow !== "None" && creditRow !== "To be confirmed";
-    const benefits = internet
+    // Bell/Rogers only: TELUS installation/modem terms are not confirmed, so none are claimed.
+    const benefits = internet && q.provider !== "telus"
       ? {
           heading: TELECOM_INTERNET_BENEFITS.heading,
           items: [
             { label: TELECOM_INTERNET_BENEFITS.modem, value: "FREE", free: true },
-            { label: TELECOM_INTERNET_BENEFITS.installLabel, strike: formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[q.provider]), value: "FREE", free: true },
+            { label: TELECOM_INTERNET_BENEFITS.installLabel, strike: formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[q.provider as "bell" | "rogers"]), value: "FREE", free: true },
             ...(hasRealCredit ? [{ label: "Promotional bill credit", value: creditRow as string }] : []),
           ],
         }
@@ -243,11 +259,11 @@ export function buildQuoteDocument(args: {
     isPreview: !result.issuable,
     previewReason: result.issuable ? null : (result.notice ?? "This quotation has errors or missing selections."),
     disclaimer: result.disclaimer,
-    dealerNotice: TELECOM_NOT_DEALER_NOTICE,
-    brandLines: standardBrandLines(),
+    dealerNotice: providers.length > 0 && providers.every((p) => p.provider === "telus") ? TELUS_NOT_AUTHORIZED_NOTICE : TELECOM_NOT_DEALER_NOTICE,
+    brandLines: standardBrandLines({ providers }),
     ...(providers.some((p) => (p.optionCount ?? 1) > 1) ? { alternativesNote: ALTERNATIVES_NOTE } : {}),
     ...(args.revisionOf ? { revisionOf: args.revisionOf } : {}),
-    request: { province: input.province, mode: input.mode, selections: input.selections, currentMonthlyBillCents: input.currentMonthlyBillCents ?? null },
+    request: { province: input.province, mode: input.mode, selections: input.selections, currentMonthlyBillCents: input.currentMonthlyBillCents ?? null, ...(args.telusBusinessConfirmed ? { telusBusinessConfirmed: true } : {}) },
   };
 }
 
@@ -266,6 +282,9 @@ export function canEmailQuote(doc: QuoteDocument): { ok: boolean; reasons: strin
   const reasons = [...validateCustomer(doc.customer)];
   if (doc.isPreview) reasons.push(doc.previewReason ?? "This quotation is a preview.");
   if (doc.providers.length === 0) reasons.push("The quotation has no services.");
+  if (doc.providers.some((p) => p.provider === "telus") && !doc.request?.telusBusinessConfirmed) {
+    reasons.push("TELUS quotations require confirmation of business eligibility and authorization before they can be sent.");
+  }
   for (const p of doc.providers) if (p.errors.length) reasons.push(...p.errors);
   return { ok: reasons.length === 0, reasons };
 }
@@ -279,14 +298,14 @@ function optionTitle(p: QuoteDocProvider): string {
 // quotation reference is kept, e.g. "Your Bell & Rogers Business Quotation WQ-2026-000001".
 export function quoteEmailSubject(doc: Pick<QuoteDocument, "ref" | "providers">): string {
   const keys = new Set(doc.providers.map((p) => p.provider));
-  const who = keys.has("bell") && keys.has("rogers") ? "Bell & Rogers" : keys.has("rogers") ? "Rogers" : "Bell";
+  const who = keys.has("bell") && keys.has("rogers") ? "Bell & Rogers" : keys.has("telus") ? "TELUS" : keys.has("rogers") ? "Rogers" : "Bell";
   return `Your ${who} Business Quotation ${doc.ref}`;
 }
 
 // Plain-text email body (also the plain-text part of the HTML email).
 export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts: { unsubscribeUrl?: string } = {}): { subject: string; body: string } {
-  const names = doc.providers.map((p) => p.providerName).join(" and ");
-  const brand = standardBrandLines();
+  const names = [...new Set(doc.providers.map((p) => p.providerName))].join(" and ");
+  const brand = standardBrandLines(doc);
   const promos = doc.providers.flatMap((p) => (p.promotions ?? []).map((n) => n.detail));
   const lines = [
     `Hello ${doc.customer.contactName},`,
@@ -311,7 +330,7 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     ...signatureSenderLines(senderName),
     ...brand,
     "",
-    TELECOM_NOT_DEALER_NOTICE,
+    dealerNoticeFor(doc),
     ...(opts.unsubscribeUrl ? ["", `To stop receiving emails from us, unsubscribe: ${opts.unsubscribeUrl}`] : []),
   ];
   return { subject: quoteEmailSubject(doc), body: lines.join("\n") };
@@ -323,7 +342,7 @@ const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;"
 // `siteUrl`), per-provider price summary, promotion highlight, brand lines,
 // not-a-dealer notice and an unsubscribe link. Mirrors buildQuoteEmailText.
 export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts: { siteUrl: string; unsubscribeUrl?: string }): string {
-  const brand = standardBrandLines();
+  const brand = standardBrandLines(doc);
   const site = opts.siteUrl.replace(/\/$/, "");
   const cards = doc.providers
     .map((p) => {
@@ -353,7 +372,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
       const priceRows = `<tr><td style="padding-top:6px;color:#475569">Monthly price (before tax)</td><td style="padding-top:6px;text-align:right">${esc(p.subtotal)}</td></tr>${p.taxes.map((t) => `<tr><td style="padding:2px 0;color:#475569">${esc(t.name)}</td><td style="padding:2px 0;text-align:right">${esc(t.amount)}</td></tr>`).join("")}`;
       const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("") + priceRows;
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
-<img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.providerName)}" height="32" style="height:32px;display:block;margin-bottom:8px">
+<img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.provider === "telus" ? "TELUS" : p.providerName)}" height="32" style="height:32px;width:auto;max-width:100%;display:block;margin-bottom:8px;background:#ffffff;border:0">${p.provider === "telus" ? `<div style="height:3px;background:${TELUS_GREEN};margin:-2px 0 8px"></div>` : ""}
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (after tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
 ${planDetails}${benefits}${oneTime}${billCredits}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
@@ -370,9 +389,9 @@ ${doc.validUntil ? `<p style="font-size:13px">This quotation is valid until ${es
 <p style="font-size:12px;color:#475569">${esc(doc.disclaimer)}</p>
 <p>Reply to this email with any questions, or to let us know you would like to proceed.</p>
 <p>${[...signatureSenderLines(senderName).map(esc), brandLinesHtml(brand, esc)].join("<br>")}</p>
-<p style="font-size:11px;color:#94a3b8">${esc(TELECOM_NOT_DEALER_NOTICE)}</p>
+<p style="font-size:11px;color:#94a3b8">${esc(dealerNoticeFor(doc))}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;
 }
 
-const TELECOM_LOGO_PATH: Record<ProviderKey, string> = { bell: TELECOM_LOGO_ASSETS.bell ?? "", rogers: TELECOM_LOGO_ASSETS.rogers ?? "" };
+const TELECOM_LOGO_PATH: Record<ProviderKey, string> = { bell: TELECOM_LOGO_ASSETS.bell ?? "", rogers: TELECOM_LOGO_ASSETS.rogers ?? "", telus: TELECOM_LOGO_ASSETS.telus ?? "" };

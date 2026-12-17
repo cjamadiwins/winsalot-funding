@@ -28,7 +28,7 @@ export function ProviderBand({ provider, subtitle }: { provider: TelecomProvider
         </div>
       </div>
       <span className="hidden rounded-full px-3 py-1 text-xs font-semibold text-white sm:inline" style={{ backgroundColor: p.accent }}>
-        ON · AB · BC
+        {provider === "telus" ? "AB · BC" : "ON · AB · BC"}
       </span>
     </div>
   );
@@ -45,7 +45,7 @@ export function ComingSoon({ phase, children }: { phase: string; children: React
 
 // Shows which provider campaign(s) a page is scoped to.
 export function FilterNote({ filter }: { filter: TelecomProviderFilter }) {
-  if (filter === "all") return <p className="mb-4 text-xs text-slate-500">Showing Bell and Rogers campaigns separately. Use the switcher to focus on one.</p>;
+  if (filter === "all") return <p className="mb-4 text-xs text-slate-500">Showing Bell, Rogers and TELUS campaigns separately. Use the switcher to focus on one.</p>;
   return (
     <p className="mb-4 flex items-center gap-2 text-xs text-slate-500">
       Showing <ProviderLogo provider={filter} size="sm" /> campaign only.

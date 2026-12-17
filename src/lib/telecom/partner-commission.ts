@@ -37,7 +37,7 @@ export const BELL_DEFAULT_CONFIG: PartnerCommissionConfig = {
 };
 
 // No Rogers structure exists yet.
-export const PARTNER_COMMISSION_DEFAULTS: Record<ProviderKey, PartnerCommissionConfig | null> = { bell: BELL_DEFAULT_CONFIG, rogers: null };
+export const PARTNER_COMMISSION_DEFAULTS: Record<ProviderKey, PartnerCommissionConfig | null> = { bell: BELL_DEFAULT_CONFIG, rogers: null, telus: null };
 
 export function validateConfig(c: PartnerCommissionConfig): string[] {
   const errs: string[] = [];

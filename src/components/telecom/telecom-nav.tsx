@@ -6,6 +6,7 @@ const ICONS: Record<string, React.ReactNode> = {
   "/telecom": <LayoutDashboard />,
   "/telecom/bell": <Wifi />,
   "/telecom/rogers": <Smartphone />,
+  "/telecom/telus": <RadioTower />,
   "/telecom/call-lists": <PhoneCall />,
   "/telecom/pricing": <Tag />,
   "/telecom/quotes": <FileText />,

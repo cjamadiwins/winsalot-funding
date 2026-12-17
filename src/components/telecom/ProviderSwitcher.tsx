@@ -15,6 +15,7 @@ export default function ProviderSwitcher() {
     { key: "all", label: "Both", accent: "#334155" },
     { key: "bell", label: "Bell", accent: TELECOM_PROVIDERS.bell.accent },
     { key: "rogers", label: "Rogers", accent: TELECOM_PROVIDERS.rogers.accent },
+    { key: "telus", label: "TELUS", accent: TELECOM_PROVIDERS.telus.accent },
   ];
   return (
     <div role="group" aria-label="Provider campaign" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm">

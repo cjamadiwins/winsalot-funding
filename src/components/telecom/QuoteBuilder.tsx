@@ -3,10 +3,10 @@
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
-import { ServiceAvailabilityButton, TelusFibreAvailabilityButton } from "./ServiceAvailabilityChecker";
+import { ServiceAvailabilityButton, TelusAvailabilityButtons, TelusFibreAvailabilityButton } from "./ServiceAvailabilityChecker";
 import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
-import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
+import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS, TELUS_GREEN, TELUS_RESIDENTIAL_NOTICE } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
 import { ALTERNATIVES_NOTE, BILL_CREDIT_NOT_DEDUCTED_NOTE } from "@/lib/telecom/quote-document";
 import { applicablePromotions, oneTimeBillCreditText, oneTimeCreditText, type Promotion } from "@/lib/telecom/promotions";
@@ -32,10 +32,15 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
   const [chosenMode, setMode] = useState<QuoteMode>(revise?.mode ?? initialMode);
   // Rogers plans appear only where pricing and availability are confirmed (Ontario, Alberta and British Columbia).
   const rogersAvailable = providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
-  const mode: QuoteMode = rogersAvailable ? chosenMode : "bell";
+  // TELUS (Alberta and British Columbia) is an alternative where Bell or Rogers is unavailable.
+  const telusAvailable = providerAvailableIn(MOCK_CATALOGUE, "telus", province, TODAY);
+  const mode: QuoteMode = chosenMode === "telus" ? (telusAvailable ? "telus" : "bell") : rogersAvailable ? chosenMode : "bell";
+  // Agent/admin confirmation required before a TELUS quotation can be emailed.
+  const [telusConfirmed, setTelusConfirmed] = useState(false);
   const [sel, setSel] = useState<Record<ProviderKey, ProviderSelection>>({
     bell: revise ? fromSaved(revise.selections.bell) : emptySel(),
     rogers: revise ? fromSaved(revise.selections.rogers) : emptySel(),
+    telus: revise ? fromSaved(revise.selections.telus) : emptySel(),
   });
   const [bill, setBill] = useState(revise ? money(revise.currentMonthlyBillCents) : "");
   const [customer, setCustomer] = useState<QuoteCustomer>(revise?.customer ?? lead?.customer ?? { businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
@@ -49,7 +54,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
     setSaveMsg(null);
     try {
       const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
-      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? revise?.leadId ?? null, reviseOf: revise?.id ?? null, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
+      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? revise?.leadId ?? null, reviseOf: revise?.id ?? null, telusBusinessConfirmed: telusConfirmed, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
       setSaveMsg(res.ok ? { ok: true, text: res.emailed ? `Quotation ${res.ref} emailed to the customer.` : `Quotation ${res.ref} saved.` } : { ok: false, text: res.error });
     } catch {
       setSaveMsg({ ok: false, text: "The quotation could not be saved." });
@@ -66,7 +71,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
       const res = await fetch("/telecom/quotes/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ province, mode, selections: sel, customer, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }),
+        body: JSON.stringify({ province, mode, selections: sel, customer, telusBusinessConfirmed: telusConfirmed, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }),
       });
       if (!res.ok) throw new Error("The PDF could not be created.");
       const url = URL.createObjectURL(await res.blob());
@@ -112,7 +117,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
     const doc = buildQuoteDocument({
       ref: "PREVIEW", issuedOn: TODAY, validityDays: null, customer,
       input: { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY },
-      catalogue: MOCK_CATALOGUE, promotions,
+      catalogue: MOCK_CATALOGUE, promotions, telusBusinessConfirmed: telusConfirmed,
     });
     const gate = canEmailQuote(doc);
     const text = buildQuoteEmailText(doc, "Your Winsalot agent", { unsubscribeUrl: `${window.location.origin}/unsubscribe/<added-when-sent>` });
@@ -125,18 +130,21 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
       <div className="flex flex-wrap items-end gap-4 rounded-xl border bg-white p-4">
         <label className="text-sm">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Province</span>
-          <select value={province} onChange={(e) => { const next = e.target.value as ProvinceCode; setProvince(next); setSel((cur) => ({ bell: cur.bell, rogers: cur.rogers, ...pruneSelectionsForProvince(cur, MOCK_CATALOGUE, next, TODAY) } as Record<ProviderKey, ProviderSelection>)); }} className="rounded-md border px-2 py-1.5">
+          <select value={province} onChange={(e) => { const next = e.target.value as ProvinceCode; setProvince(next); setSel((cur) => ({ bell: cur.bell, rogers: cur.rogers, telus: cur.telus, ...pruneSelectionsForProvince(cur, MOCK_CATALOGUE, next, TODAY) } as Record<ProviderKey, ProviderSelection>)); }} className="rounded-md border px-2 py-1.5">
             {PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </label>
         <div className="text-sm">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Quote for</span>
           <div className="inline-flex overflow-hidden rounded-md border">
-            {(["bell", "rogers", "compare"] as const).map((m) => (
-              <button key={m} type="button" disabled={m !== "bell" && !rogersAvailable} title={m !== "bell" && !rogersAvailable ? `No confirmed Rogers plans in ${province} yet` : undefined} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm disabled:opacity-40 ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
-                {m === "compare" ? "Side by side" : m === "bell" ? "Bell only" : "Rogers only"}
-              </button>
-            ))}
+            {(["bell", "rogers", "telus", "compare"] as const).map((m) => {
+              const off = m === "telus" ? !telusAvailable : m !== "bell" && !rogersAvailable;
+              return (
+                <button key={m} type="button" disabled={off} title={off ? (m === "telus" ? "TELUS is offered in Alberta and British Columbia only" : `No confirmed Rogers plans in ${province} yet`) : undefined} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm disabled:opacity-40 ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
+                  {m === "compare" ? "Side by side" : m === "bell" ? "Bell only" : m === "telus" ? "TELUS only" : "Rogers only"}
+                </button>
+              );
+            })}
           </div>
         </div>
         <label className="text-sm">
@@ -184,7 +192,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                       <label key={i.id} className="mb-0.5 flex items-center gap-2">
                         <input type="checkbox" checked={sel[p].internetIds?.includes(i.id) ?? false}
                           onChange={(e) => update(p, { internetIds: e.target.checked ? [...(sel[p].internetIds ?? []), i.id] : (sel[p].internetIds ?? []).filter((x) => x !== i.id) })} />
-                        <span>{i.name} - {formatCents(i.monthlyCents)}</span>
+                        <span>{i.name} - {formatCents(i.monthlyCents)}{i.regularMonthlyCents ? <span className="text-slate-500"> (regular {formatCents(i.regularMonthlyCents)})</span> : null}{i.speedText ? <span className="block text-xs text-slate-500">{i.speedText}</span> : null}</span>
                       </label>
                     ))}
                   </fieldset>
@@ -224,7 +232,16 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
 
               </div>
               <div className="px-4 pt-3">
-                <div className="mb-3"><ServiceAvailabilityButton provider={p} /></div>
+                {p === "telus" ? (
+                  <div className="mb-3 space-y-2" data-telus-panel>
+                    <TelusAvailabilityButtons />
+                    <p className="rounded border-l-4 bg-amber-50 p-2 text-xs text-amber-900" style={{ borderColor: TELUS_GREEN }}>{TELUS_RESIDENTIAL_NOTICE}</p>
+                    <label className="flex items-start gap-2 text-xs text-slate-700">
+                      <input type="checkbox" checked={telusConfirmed} onChange={(e) => setTelusConfirmed(e.target.checked)} className="mt-0.5" />
+                      <span>I confirm TELUS has approved these plans for this business customer and that Winsalot Corp. is authorized to quote them. (Required before a TELUS quotation can be emailed.)</span>
+                    </label>
+                  </div>
+                ) : <div className="mb-3"><ServiceAvailabilityButton provider={p} /></div>}
                 {p === "bell" && (province === "AB" || province === "BC") && <div className="mb-3"><TelusFibreAvailabilityButton /></div>}
                 {!(p === "bell" && (province === "AB" || province === "BC")) && <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />}
                 {p === "bell" && landline.some((l) => l.signupCreditCents && l.creditConfirmed && !l.noCreditProvinces?.includes(province)) && <LandlineCreditBanner />}
@@ -316,11 +333,15 @@ function OptionCard({ quote, index, count, promotions, province }: { quote: Prov
           )}
         </>
       )}
-      {quote.internetId && quote.lines.length > 0 && (
+      {quote.provider === "telus" && quote.internetId && quote.lines.length > 0 && (() => {
+        const item = MOCK_CATALOGUE.items.find((i) => i.id === quote.internetId);
+        return item ? <div className="mt-2 rounded border-l-4 bg-slate-50 p-2 text-xs" style={{ borderColor: TELUS_GREEN }}><div className="font-semibold">{item.speedText}</div>{item.regularMonthlyCents ? <div>Regular price: <s>{formatCents(item.regularMonthlyCents)}</s> (before tax)</div> : null}<PlanFeatures item={item} /></div> : null;
+      })()}
+      {quote.provider !== "telus" && quote.internetId && quote.lines.length > 0 && (
         <div className="mt-2 rounded border-l-2 bg-slate-50 p-2 text-xs">
           <div className="font-semibold">{TELECOM_INTERNET_BENEFITS.heading}</div>
           <div>{TELECOM_INTERNET_BENEFITS.modem} - <b className="text-green-700">FREE</b></div>
-          <div>{TELECOM_INTERNET_BENEFITS.installLabel} - <s className="text-slate-500">{formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[quote.provider])}</s> <b className="text-green-700">FREE</b></div>
+          <div>{TELECOM_INTERNET_BENEFITS.installLabel} - <s className="text-slate-500">{formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[quote.provider as "bell" | "rogers"])}</s> <b className="text-green-700">FREE</b></div>
         </div>
       )}
       {quote.lines.some((l) => l.kind === "mobility" || l.kind === "landline") && (
