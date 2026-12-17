@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ProviderBand } from "./TelecomPageParts";
+import ServiceAvailabilityChecker from "./ServiceAvailabilityChecker";
 import { TELECOM_PROVIDERS, type TelecomProviderKey } from "@/lib/telecom/config";
 import { showCount, type ProviderStats } from "@/lib/telecom/stats";
 import { TELECOM_PIPELINE_STAGES, TELECOM_STAGE_LABELS } from "@/lib/telecom/pipeline";
@@ -24,6 +25,7 @@ export default function ProviderCampaign({ provider, stats }: { provider: Teleco
         <Stat label="Quotes sent" value={showCount(counts.quote_sent)} accent={p.accent} />
         <Stat label="Submitted to partner" value={showCount(counts.submitted_to_partner)} accent={p.accent} />
       </div>
+      <ServiceAvailabilityChecker provider={provider} />
       <h2 className="mb-2 text-sm font-semibold text-slate-800">Pipeline</h2>
       <div className="mb-6 flex flex-wrap gap-2">
         {TELECOM_PIPELINE_STAGES.map((s) => (

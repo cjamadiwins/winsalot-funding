@@ -174,3 +174,11 @@ export function brandLinesHtml(lines: readonly string[], esc: (v: string) => str
     .map((l) => (l === TELECOM_PHONE_LINE ? `Tel: <a href="${TELECOM_PHONE_HREF}" style="color:inherit;text-decoration:underline">${esc(TELECOM_PHONE_DISPLAY)}</a>` : esc(l)))
     .join("<br>");
 }
+
+// INTERNAL ONLY: the providers' own business-internet availability pages,
+// opened from the Service Availability Checker on the Bell/Rogers campaign
+// pages. Never import these into quote, email, PDF or order-summary code.
+export const TELECOM_AVAILABILITY_URLS: Record<TelecomProviderKey, string> = {
+  bell: "https://business.bell.ca/shop/small-business/internet/packages",
+  rogers: "https://www.rogers.com/business/internet-services/internet",
+};
