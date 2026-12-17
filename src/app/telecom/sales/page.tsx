@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const stats = Object.fromEntries(await Promise.all(providers.map(async (p) => [p, await loadProviderStats(db, p)] as const)));
   // Order counts per tracking status (counts only; null = orders table not set up yet).
   const orderCounts = Object.fromEntries(await Promise.all(providers.map(async (p) => {
-    const { data, error } = await db.from("telecom_orders").select("status").eq("provider", p).limit(5000);
+    const { data, error } = await db.from("telecom_orders").select("status").eq("provider", p).eq("is_test", false).limit(5000);
     if (error) return [p, null] as const;
     const c: Record<string, number> = {};
     for (const r of data ?? []) c[r.status as string] = (c[r.status as string] ?? 0) + 1;

@@ -7,7 +7,7 @@ import { validateOrderForm, cleanOrderForm, ORDER_ACK_DISCLAIMER, providerLabel,
 import type { ProviderKey } from "@/lib/telecom/catalogue";
 import type { QuoteDocument } from "@/lib/telecom/quote-document";
 
-export type OrderFormPrefill = { quoteId: string; leadId: string | null; document: QuoteDocument; provider: ProviderKey };
+export type OrderFormPrefill = { quoteId: string; leadId: string | null; document: QuoteDocument; provider: ProviderKey; isAdmin?: boolean };
 
 const PROVINCE_NAMES: Record<string, string> = { ON: "Ontario", AB: "Alberta", BC: "British Columbia", QC: "Quebec" };
 
@@ -15,7 +15,7 @@ const PROVINCE_NAMES: Record<string, string> = { ON: "Ontario", AB: "Alberta", B
 // review everything -> submit. The prices, taxes and credits shown come from
 // the frozen quotation; the server recomputes them again and never reads a
 // number from this form.
-export default function OrderForm({ quoteId, document: doc, provider: initialProvider }: OrderFormPrefill) {
+export default function OrderForm({ quoteId, document: doc, provider: initialProvider, isAdmin = false }: OrderFormPrefill) {
   const providers = [...new Set(doc.providers.map((p) => p.provider))];
   const c = doc.customer;
   const [form, setForm] = useState<OrderFormInput>({
@@ -27,7 +27,8 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
   const [step, setStep] = useState<"edit" | "review">("edit");
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ id: string; ref: string; emailed: boolean; emailNote: string | null } | null>(null);
+  const [testMode, setTestMode] = useState(false);
+  const [done, setDone] = useState<Extract<Awaited<ReturnType<typeof submitOrderAction>>, { ok: true }> | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   const set = <K extends keyof OrderFormInput>(k: K, v: OrderFormInput[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -47,8 +48,8 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
     setBusy(true);
     setFailure(null);
     try {
-      const res = await submitOrderAction(quoteId, form);
-      if (res.ok) setDone({ id: res.id, ref: res.ref, emailed: res.emailed, emailNote: res.emailNote });
+      const res = await submitOrderAction(quoteId, form, isAdmin && testMode);
+      if (res.ok) setDone(res);
       else setFailure(res.error);
     } catch {
       setFailure("The order could not be submitted.");
@@ -58,13 +59,19 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
   }
 
   if (done) {
+    const line = (ok: boolean, good: string, bad: string | null, skipped = false) => (
+      <li className={skipped ? "text-slate-700" : ok ? "text-emerald-900" : "text-amber-900"}>{skipped ? "–" : ok ? "✓" : "!"} {ok ? good : bad}</li>
+    );
     return (
       <section className="rounded-xl border-2 border-emerald-600 bg-emerald-50 p-5" role="status">
-        <h2 className="text-lg font-bold text-emerald-800">Order {done.ref} submitted</h2>
-        <p className="mt-1 text-sm text-emerald-900">The order is saved under the customer&apos;s profile and the administrator has been notified.</p>
-        <p className={`mt-2 text-sm ${done.emailed ? "text-emerald-900" : "text-amber-900"}`}>
-          {done.emailed ? "The order acknowledgement email was sent to the customer." : (done.emailNote ?? "The confirmation email was not sent.") + " The order is saved; you can re-send the confirmation from the order page."}
-        </p>
+        <h2 className="text-lg font-bold text-emerald-800">{done.isTest ? "Test order" : "Order"} {done.ref} submitted</h2>
+        <p className="mt-1 text-sm text-emerald-900">The order is saved under the customer&apos;s profile. Three separate notifications were attempted:</p>
+        <ul className="mt-2 space-y-1 text-sm">
+          {line(done.emailed, "Order acknowledgement email sent to the customer.", `Customer email not sent: ${done.emailNote ?? "unknown"}`)}
+          {line(done.partnerSent, "Complete order email sent to Sarsh Solutions.", done.partnerNote ? `Sarsh Solutions email: ${done.partnerNote}` : "Sarsh Solutions email not sent.", done.isTest)}
+          {line(done.adminNotified, "Administrator notified by email.", `Administrator email not sent: ${done.adminNote ?? "unknown"}`)}
+        </ul>
+        <p className="mt-2 text-xs text-slate-700">Any email that did not go out can be re-sent from the order page. The order itself is saved either way.</p>
         <a href={`/telecom/orders/${done.id}`} className="mt-3 inline-block rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white">View order</a>
       </section>
     );
@@ -81,7 +88,8 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
     return (
       <section className="space-y-4 rounded-xl border bg-white p-4" aria-label="Review order">
         <div className="flex items-center gap-3"><ProviderLogo provider={form.provider} showName /><h2 className="text-base font-semibold">Review your order</h2></div>
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Check every detail. Submitting enters the order, notifies the administrator and emails an <b>order acknowledgement</b> to the customer. {ORDER_ACK_DISCLAIMER}</p>
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Check every detail. Submitting enters the order and sends three emails: an <b>order acknowledgement</b> to the customer, the complete order to Sarsh Solutions (who will send the customer their service agreement) and a notice to the Winsalot administrator. {ORDER_ACK_DISCLAIMER}</p>
+        {isAdmin && testMode && <p className="rounded-lg border-2 border-amber-500 bg-amber-100 p-3 text-sm font-semibold text-amber-900">TEST ORDER: nothing will be sent to Sarsh Solutions.</p>}
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
           {[
             ["Owner's full name", form.ownerName], ["Legal business name", form.legalBusinessName], ["Customer email", form.customerEmail], ["Contact number", form.contactNumber],
@@ -159,6 +167,9 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
         <textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} rows={3} maxLength={1000} className="w-full rounded-md border px-2 py-1.5" />
       </label>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={form.consentGiven} onChange={(e) => set("consentGiven", e.target.checked)} className="mt-1" />The customer agreed to place this order and to have their details shared with Sarsh Solutions, our telecommunications sales partner. *</label>
+      {isAdmin && (
+        <label className="flex items-start gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm"><input type="checkbox" checked={testMode} onChange={(e) => setTestMode(e.target.checked)} className="mt-1" /><span><b>Test order (admin only)</b> - nothing is emailed to Sarsh Solutions and the order does not block a real order for this customer. The customer and administrator emails are still sent, marked [TEST].</span></label>
+      )}
       {errors.length > 0 && <ul className="list-disc rounded-lg border border-red-200 bg-red-50 p-3 pl-7 text-sm text-red-800" role="alert">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
       <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white">Review order</button>
     </form>

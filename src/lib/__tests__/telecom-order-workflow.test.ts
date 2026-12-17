@@ -4,7 +4,7 @@ import { DEFAULT_PARTNER_SETTINGS } from "../telecom/partner";
 import { DEFAULT_PROMOTIONS } from "../telecom/promotions";
 import { buildQuoteDocument } from "../telecom/quote-document";
 import type { OrderStatus } from "../telecom/order";
-import { forwardOrderToPartner, resendOrderConfirmation, submitOrder, updateOrderStatus, type AckSender, type OrderRepo, type OrderRow } from "../telecom/order-workflow";
+import { resendAdminNotice, resendOrderConfirmation, resendOrderToPartner, submitOrder, updateOrderStatus, type AckSender, type AdminSender, type OrderRepo, type OrderRow, type PartnerSender } from "../telecom/order-workflow";
 import type { Actor, AuditEntry, QuoteRow } from "../telecom/workflow";
 
 const ASOF = "2026-12-17";
@@ -27,13 +27,15 @@ class MemRepo implements OrderRepo {
   notifications: { title: string; body: string; linkPath: string }[] = [];
   commissionCalls = 0; // the repo has no commission methods; this proves nothing can bump it
   failNotify = false;
+  emailStates = new Map<string, { status?: string | null; delivered_at?: string | null }>();
   private n = 0;
+  async getEmailStatus(id: string) { return this.emailStates.get(id) ?? null; }
   async getQuote(id: string) { return this.quotes.get(id) ?? null; }
   async getOrder(id: string) { return this.orders.get(id) ?? null; }
   async findKeyOwners(keys: string[]) { return keys.filter((k) => this.keys.has(k)).map((k) => ({ key: k, orderRef: this.orders.get(this.keys.get(k)!)?.ref ?? "?" })); }
   async insertOrder(a: Parameters<OrderRepo["insertOrder"]>[0]) {
     const id = `o${++this.n}`; const ref = `ORD-2026-00000${this.n}`;
-    this.orders.set(id, { id, ref, provider: a.provider, quoteId: a.quoteId, leadId: a.leadId, details: a.details, snapshot: a.snapshot, status: "order_submitted", submittedBy: a.submittedBy, submittedByName: a.submittedBy, submittedAt: "2026-12-17T10:00:00Z", ackEmailId: null, ackSentAt: null, ackError: null, forwardedAt: null, forwardEmailId: null });
+    this.orders.set(id, { id, ref, provider: a.provider, quoteId: a.quoteId, leadId: a.leadId, details: a.details, snapshot: a.snapshot, status: "order_submitted", submittedBy: a.submittedBy, submittedByName: a.submittedBy, submittedAt: "2026-12-17T10:00:00Z", isTest: a.isTest, ackEmailId: null, ackSentAt: null, ackError: null, forwardedAt: null, forwardEmailId: null, forwardError: null, adminNotifiedAt: null, adminNotifyEmailId: null, adminNotifyError: null });
     return { id, ref };
   }
   async insertKeys(orderId: string, keys: string[]) { if (keys.some((k) => this.keys.has(k))) return "conflict" as const; for (const k of keys) this.keys.set(k, orderId); return "ok" as const; }
@@ -63,6 +65,38 @@ function mkAck(opts: { blocked?: string; error?: string } = {}) {
     },
   };
   return { ack, sent };
+}
+
+function mkPartner(opts: { error?: string } = {}) {
+  const sent: { to: string; subject: string; body: string; html: string; filename: string; requestKey: string }[] = [];
+  const used = new Set<string>();
+  const partner: PartnerSender = {
+    siteUrl: "https://x.test",
+    render: async () => Buffer.from("pdf"),
+    send: async (m) => {
+      if (used.has(m.requestKey)) return { emailId: "", duplicate: true };
+      used.add(m.requestKey);
+      if (opts.error) return { emailId: "", error: opts.error };
+      sent.push(m);
+      return { emailId: `partner-${sent.length}` };
+    },
+  };
+  return { partner, sent };
+}
+function mkAdmin(opts: { error?: string } = {}) {
+  const sent: { subject: string; body: string; requestKey: string }[] = [];
+  const used = new Set<string>();
+  const admin: AdminSender = {
+    siteUrl: "https://x.test",
+    send: async (m) => {
+      if (used.has(m.requestKey)) return { emailId: "", duplicate: true };
+      used.add(m.requestKey);
+      if (opts.error) return { emailId: "", error: opts.error };
+      sent.push(m);
+      return { emailId: `admin-${sent.length}` };
+    },
+  };
+  return { admin, sent };
 }
 
 const form = (extra: Record<string, unknown> = {}) => ({
@@ -182,35 +216,112 @@ describe("resendOrderConfirmation", () => {
   });
 });
 
-describe("forwardOrderToPartner", () => {
-  async function setup() {
-    const m = mkAck();
-    const r = await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form({ notes: "Call first" }), now, ack: m.ack });
-    if (!r.ok) throw new Error("setup");
-    const emails: { to: string; subject: string; body: string; requestKey: string }[] = [];
-    const send = async (e: { to: string; subject: string; body: string; requestKey: string }) => { emails.push(e); return { emailId: `fwd-${emails.length}` }; };
-    return { id: r.id, emails, send: send as never };
-  }
-  it("admin only", async () => {
-    const s = await setup();
-    expect(await forwardOrderToPartner({ repo, actor: agentA, orderId: s.id, now, render: async () => Buffer.from("pdf"), send: s.send })).toMatchObject({ ok: false, error: expect.stringMatching(/Only an admin/) });
-    expect(s.emails).toHaveLength(0);
+describe("three notifications on submit", () => {
+  it("sends the customer, Sarsh Solutions and administrator emails, each tracked on its own", async () => {
+    const c = mkAck(); const p = mkPartner(); const a = mkAdmin();
+    const r = await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form({ notes: "Call first", unitOrFloor: "Floor 2" }), now, ack: c.ack, partner: p.partner, admin: a.admin });
+    expect(r).toMatchObject({ ok: true, emailed: true, partnerSent: true, partnerNote: null, adminNotified: true, adminNote: null, isTest: false });
+    if (!r.ok) return;
+    const o = repo.orders.get(r.id)!;
+    expect([o.ackEmailId, o.forwardEmailId, o.adminNotifyEmailId]).toEqual(["email-1", "partner-1", "admin-1"]);
+    expect([o.forwardedAt, o.adminNotifiedAt]).toEqual([now, now]);
+    expect(repo.notifications).toHaveLength(1); // in-app administrator notification as well
+    // Mr. Singh: exact subject, process-the-order request, every requested field, PDF attached, no commission data.
+    const m = p.sent[0];
+    expect(m.to).toBe("harsimran@sarshsolutions.ca");
+    expect(m.subject).toBe(`New Bell Business Order – Test Bakery Ltd. – ${r.ref}`);
+    expect(m.filename).toMatch(/\.pdf$/);
+    for (const text of [m.body, m.html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'")]) {
+      for (const needle of [r.ref, "Pat Tester", "Test Bakery Ltd.", "pat@test-bakery.invalid", "416-555-0100", "1 Test St", "Same as service address", "Floor 2", "Sam Site", "416-555-0111",
+        "$69.95", "Monthly total (after tax)", "Contract term", "Promotional bill credits", "CA$350.00 bill credit", "Call first", "send the service agreement directly to the customer", "Hello Mr. Singh"]) {
+        expect(text, needle).toContain(needle);
+      }
+      expect(text).not.toMatch(/commission|earning/i);
+    }
+    expect(m.html).toContain("bell-logo");
+    // administrator email: order facts + the state of the other two emails
+    expect(a.sent[0].subject).toBe(`New Bell order submitted – Test Bakery Ltd. – ${r.ref}`);
+    expect(a.sent[0].body).toContain("Customer acknowledgement email: Sent");
+    expect(a.sent[0].body).toContain("Order email to Sarsh Solutions: Sent");
+    expect(a.sent[0].body).not.toMatch(/commission|earning/i);
+    expect(c.sent).toHaveLength(1);
   });
-  it("sends the order to Sarsh Solutions once, with no commission data", async () => {
-    const s = await setup();
-    const res = await forwardOrderToPartner({ repo, actor: admin, orderId: s.id, now, render: async () => Buffer.from("pdf"), send: s.send });
-    expect(res).toMatchObject({ ok: true, to: "harsimran@sarshsolutions.ca" });
-    expect(s.emails[0].subject).toMatch(/^\[BELL\] New order ORD-/);
-    expect(s.emails[0].body).toContain("Call first");
-    expect(s.emails[0].body).not.toMatch(/commission|earning/i);
-    expect(repo.orders.get(s.id)!.forwardedAt).toBe(now);
-    expect(await forwardOrderToPartner({ repo, actor: admin, orderId: s.id, now, render: async () => Buffer.from("pdf"), send: s.send })).toMatchObject({ ok: false, error: expect.stringMatching(/already forwarded/) });
-    expect(s.emails).toHaveLength(1);
+  it("one failing email never undoes the order or blocks the others, and is recorded separately", async () => {
+    const c = mkAck(); const p = mkPartner({ error: "provider down" }); const a = mkAdmin();
+    const r = await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form(), now, ack: c.ack, partner: p.partner, admin: a.admin });
+    expect(r).toMatchObject({ ok: true, emailed: true, partnerSent: false, adminNotified: true });
+    if (!r.ok) return;
+    const o = repo.orders.get(r.id)!;
+    expect(o.forwardedAt).toBeNull();
+    expect(o.forwardError).toMatch(/provider down/);
+    expect(o.ackError).toBeNull();
+    expect(o.adminNotifyError).toBeNull();
+    expect(a.sent[0].body).toContain("Order email to Sarsh Solutions: Not sent");
   });
-  it("is blocked when no partner email is configured", async () => {
-    const s = await setup();
+  it("a missing partner address records the problem and still saves the order", async () => {
     repo.getPartnerSettings = async () => ({ ...DEFAULT_PARTNER_SETTINGS, emailByProvider: { bell: null, rogers: null } });
-    expect(await forwardOrderToPartner({ repo, actor: admin, orderId: s.id, now, render: async () => Buffer.from("pdf"), send: s.send })).toMatchObject({ ok: false, error: expect.stringMatching(/No partner email/) });
+    const p = mkPartner();
+    const r = await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form(), now, ack: mkAck().ack, partner: p.partner, admin: mkAdmin().admin });
+    expect(r).toMatchObject({ ok: true, partnerSent: false, partnerNote: expect.stringMatching(/No partner email/) });
+    expect(p.sent).toHaveLength(0);
+  });
+});
+
+describe("test orders", () => {
+  it("never email Sarsh Solutions, take no duplicate keys, and are admin only", async () => {
+    const c = mkAck(); const p = mkPartner(); const a = mkAdmin();
+    expect(await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form(), now, ack: c.ack, partner: p.partner, admin: a.admin, testMode: true })).toMatchObject({ ok: false, error: expect.stringMatching(/Only an admin/) });
+    expect(repo.orders.size).toBe(0);
+    const r = await submitOrder({ repo, actor: admin, quoteId: "q1", form: form(), now, ack: c.ack, partner: p.partner, admin: a.admin, testMode: true });
+    expect(r).toMatchObject({ ok: true, isTest: true, partnerSent: false, emailed: true, adminNotified: true });
+    expect(p.sent).toHaveLength(0);
+    expect(repo.keys.size).toBe(0);
+    expect(c.sent[0].subject.startsWith("[TEST] ")).toBe(true);
+    expect(a.sent[0].subject.startsWith("[TEST] ")).toBe(true);
+    expect(a.sent[0].body).toContain("Order email to Sarsh Solutions: Not sent (test order)");
+    // a real order for the same customer is not blocked by the test, and a test cannot be forwarded later
+    expect((await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form(), now, ack: c.ack, partner: p.partner, admin: a.admin })).ok).toBe(true);
+    expect(p.sent).toHaveLength(1);
+    if (!r.ok) return;
+    expect(await resendOrderToPartner({ repo, actor: admin, orderId: r.id, now, partner: p.partner })).toMatchObject({ ok: false, error: expect.stringMatching(/test order/) });
+    expect(p.sent).toHaveLength(1);
+  });
+});
+
+describe("resending the failed emails", () => {
+  async function setup(partnerError?: string, adminError?: string) {
+    const r = await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form(), now, ack: mkAck().ack, partner: mkPartner({ error: partnerError }).partner, admin: mkAdmin({ error: adminError }).admin });
+    if (!r.ok) throw new Error("setup");
+    return r.id;
+  }
+  it("re-sends the Sarsh Solutions email after a failure, by the owner or an admin only", async () => {
+    const id = await setup("provider down");
+    const p = mkPartner();
+    expect(await resendOrderToPartner({ repo, actor: agentB, orderId: id, now, partner: p.partner })).toMatchObject({ ok: false, error: "Order not found." });
+    expect(await resendOrderToPartner({ repo, actor: agentA, orderId: id, now, partner: p.partner })).toMatchObject({ ok: true, to: "harsimran@sarshsolutions.ca" });
+    expect(repo.orders.get(id)!.forwardedAt).toBe(now);
+    expect(repo.orders.get(id)!.forwardError).toBeNull();
+    expect(p.sent).toHaveLength(1);
+  });
+  it("never sends a delivered email twice, but does re-send one that bounced", async () => {
+    const id = await setup();
+    const p = mkPartner();
+    const emailId = repo.orders.get(id)!.forwardEmailId!;
+    repo.emailStates.set(emailId, { status: "delivered", delivered_at: now });
+    expect(await resendOrderToPartner({ repo, actor: admin, orderId: id, now, partner: p.partner })).toMatchObject({ ok: false, error: expect.stringMatching(/already emailed/) });
+    repo.emailStates.set(emailId, { status: "bounced" });
+    expect((await resendOrderToPartner({ repo, actor: admin, orderId: id, now, partner: p.partner })).ok).toBe(true);
+    expect(p.sent).toHaveLength(1);
+  });
+  it("re-sends the administrator email after a failure and refuses a cancelled order", async () => {
+    const id = await setup(undefined, "smtp down");
+    expect(repo.orders.get(id)!.adminNotifyError).toMatch(/smtp down/);
+    const a = mkAdmin();
+    expect((await resendAdminNotice({ repo, actor: admin, orderId: id, now, admin: a.admin })).ok).toBe(true);
+    expect(repo.orders.get(id)!.adminNotifiedAt).toBe(now);
+    expect(repo.orders.get(id)!.adminNotifyError).toBeNull();
+    await updateOrderStatus({ repo, actor: admin, orderId: id, to: "order_cancelled", note: "x" });
+    expect(await resendOrderToPartner({ repo, actor: admin, orderId: id, now, partner: mkPartner().partner })).toMatchObject({ ok: false, error: expect.stringMatching(/cancelled/) });
   });
 });
 

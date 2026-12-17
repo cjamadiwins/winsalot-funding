@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 const foundation = readFileSync("supabase/migrations/20261216000000_telecom_foundation.sql", "utf8");
 const quotes = readFileSync("supabase/migrations/20261216000100_telecom_quotes_referrals.sql", "utf8");
 const migration = readFileSync("supabase/migrations/20261217010000_telecom_orders.sql", "utf8");
+const notifications = readFileSync("supabase/migrations/20261217020000_telecom_orders_notifications.sql", "utf8");
 const db = new PGlite();
 const admin = "00000000-0000-0000-0000-000000000001";
 const agentA = "00000000-0000-0000-0000-000000000002";
@@ -33,6 +34,7 @@ beforeAll(async () => {
   await db.exec(foundation);
   await db.exec(quotes);
   await db.exec(migration);
+  await db.exec(notifications);
   await db.exec(`grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
     grant usage on all sequences in schema public to authenticated, service_role;
     insert into telecom_access(user_id) values ('${agentA}'), ('${agentB}');`);
@@ -104,5 +106,25 @@ describe("telecom_order_keys and telecom_order_events", () => {
   });
   it("does not reference any commission table", () => {
     expect(migration).not.toMatch(/telecom_commission/);
+  });
+});
+
+describe("migration 6: notification tracking and test orders", () => {
+  it("is additive: existing rows default to real orders and nothing else changes", async () => {
+    const id = (await db.query<{ id: string }>(order(agentA))).rows[0].id;
+    const r = (await db.query<{ is_test: boolean; forward_error: string | null; admin_notified_at: string | null }>(`select is_test, forward_error, admin_notified_at from telecom_orders where id='${id}'`)).rows[0];
+    expect(r).toEqual({ is_test: false, forward_error: null, admin_notified_at: null });
+    expect(notifications).not.toMatch(/drop |delete from|truncate|alter policy|create policy/i);
+    expect(notifications).not.toMatch(/telecom_commission/);
+  });
+  it("is idempotent when re-run", async () => {
+    await db.exec(notifications);
+  });
+  it("agents still cannot read other agents' orders or update any order", async () => {
+    await asUser(agentB);
+    expect(await count(`select 1 from telecom_orders where submitted_by = '${agentA}'`)).toBe(0);
+    await db.exec("update telecom_orders set is_test = true");
+    await db.exec("reset role");
+    expect(await count("select 1 from telecom_orders where is_test")).toBe(0);
   });
 });
