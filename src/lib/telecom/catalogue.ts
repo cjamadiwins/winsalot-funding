@@ -36,6 +36,10 @@ export type CatalogueItem = {
   // Alberta / British Columbia). The credit section is hidden entirely and no
   // "credit to be confirmed" note is shown.
   noSignupCredit?: boolean;
+  // Provinces where this item's sign-up credit does NOT apply (the credit and
+  // its banner are hidden there). E.g. the Bell Landline CA$150 credit is not
+  // offered in Alberta or British Columbia.
+  noCreditProvinces?: ProvinceCode[];
   installFeeCents: number | null;
   // ISO date (yyyy-mm-dd); the item is not offered after this date.
   promoExpires: string | null;
@@ -182,6 +186,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       signupCreditCents: 15000,
       creditMonth: 2,
       creditConfirmed: true,
+      noCreditProvinces: ["AB", "BC"],
       installFeeCents: null,
       promoExpires: null,
       active: true,
