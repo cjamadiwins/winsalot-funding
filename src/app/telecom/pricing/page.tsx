@@ -1,7 +1,7 @@
 import ProviderLogo from "@/components/telecom/ProviderLogo";
 import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { displaySorted, formatCents, isOffered, isProvinceOnStandby, MOCK_CATALOGUE, type CatalogueItem } from "@/lib/telecom/catalogue";
-import PromotionBanner from "@/components/telecom/PromotionBanner";
+import PromotionBanner, { LandlineCreditBanner } from "@/components/telecom/PromotionBanner";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireTelecomUser } from "@/lib/telecom-auth";
 import { loadPromotions } from "@/lib/telecom/promotions-store";
@@ -26,6 +26,7 @@ function creditCell(i: CatalogueItem) {
 }
 function spec(i: CatalogueItem) {
   if (i.kind === "internet") return `${i.speedMbps} Mbps${i.area ? ` · ${i.area === "fttb" ? "FTTB" : "non-FTTB"}` : ""}`;
+  if (i.features?.length) return i.features.map((f) => f.text).join(" · ");
   if (i.kind === "mobility") return i.dataGb == null ? "Unlimited data" : `${i.dataGb} GB`;
   return "Business line";
 }
@@ -40,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const providers = (["bell", "rogers"] as const).filter((p) => filter === "all" || filter === p);
   return (
     <>
-      <PageHeader title="Pricing Catalogue" subtitle="CAD · 36-month commitment on all packages" />
+      <PageHeader title="Pricing Catalogue" subtitle="CAD, before tax · 36-month commitment on Business Internet packages; Rogers Mobility plans have no term" />
       <FilterNote filter={filter} />
       <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
         Items marked TBC are unconfirmed and are never applied to a quote. Taxes: {MOCK_CATALOGUE.settings.priceTaxTreatmentConfirmed ? "" : "tax treatment unconfirmed (shown as pre-tax)."}
@@ -52,7 +53,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
               <ProviderLogo provider={p} showName />
             </div>
-            <div className="px-4 pt-3"><PromotionBanner provider={p} promotions={promotions} asOf={today} /></div>
+            <div className="px-4 pt-3">
+              <PromotionBanner provider={p} promotions={promotions} asOf={today} />
+              {p === "bell" && <LandlineCreditBanner />}
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-xs uppercase text-slate-500">

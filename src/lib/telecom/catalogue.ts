@@ -13,6 +13,10 @@ export type ProviderKey = "bell" | "rogers";
 export type ProductKind = "internet" | "mobility" | "landline";
 export type ProvinceCode = "ON" | "AB" | "BC" | "QC";
 
+// A customer-facing feature line on a mobility or landline plan. `highlight`
+// marks the line to call out on screen, in the PDF and in the email.
+export type PlanFeature = { text: string; highlight?: boolean };
+
 export type CatalogueItem = {
   id: string;
   provider: ProviderKey;
@@ -38,6 +42,8 @@ export type CatalogueItem = {
   // Mobility only: null dataGb = unlimited
   dataGb?: number | null;
   coverage?: string;
+  // Mobility and landline: feature lines shown on every customer-facing surface.
+  features?: PlanFeature[];
   notes?: string;
 };
 
@@ -165,12 +171,21 @@ export const MOCK_CATALOGUE: Catalogue = {
       provincesConfirmed: false,
       termMonths: 36,
       termConfirmed: true,
-      signupCreditCents: null,
-      creditMonth: null,
-      creditConfirmed: false,
+      // CA$150 one-time bill credit on the second invoice. It is a credit line,
+      // never deducted from the recurring monthly price.
+      signupCreditCents: 15000,
+      creditMonth: 2,
+      creditConfirmed: true,
       installFeeCents: null,
       promoExpires: null,
       active: true,
+      features: [
+        { text: "All included calling features" },
+        { text: "Call Display" },
+        { text: "Call Waiting" },
+        { text: "Call Forward" },
+        { text: "Voicemail" },
+      ],
       notes: "Provincial availability to be confirmed.",
     },
     {
@@ -231,6 +246,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       active: true,
       dataGb: 160,
       coverage: "Canada-USA",
+      features: [{ text: "160 GB data in Canada and USA" }],
     },
     {
       id: "rogers-mobile-55",
@@ -250,6 +266,10 @@ export const MOCK_CATALOGUE: Catalogue = {
       active: true,
       dataGb: null,
       coverage: "Canada-USA-Mexico, unlimited calling to 27 countries",
+      features: [
+        { text: "Unlimited data in Canada, USA and Mexico" },
+        { text: "Unlimited international calling to 27 countries", highlight: true },
+      ],
     },
     {
       id: "rogers-mobile-65",
@@ -269,6 +289,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       active: true,
       dataGb: null,
       coverage: "Global plan with unlimited data",
+      features: [{ text: "Global plan with unlimited data" }],
     },
   ],
   bundleRules: [

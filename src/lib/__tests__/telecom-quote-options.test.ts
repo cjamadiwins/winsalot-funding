@@ -107,7 +107,7 @@ describe("documents, email and PDF", () => {
     for (const b of [t, h]) {
       expect(b).toContain(ALTERNATIVES_NOTE);
       expect(b).toContain("Option 2 of 2");
-      expect(b).toContain("On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner");
+      expect(b).toContain("Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
     }
     expect(TELECOM_BRAND_LINES[0]).toBe("Winsalot Corp.");
     expect(t).not.toMatch(/commission/i);
@@ -203,14 +203,14 @@ describe("saved quotations filter and branding for all three quotation types", (
     ["compare", { bell: { internetId: "bell-on-100" }, rogers: { internetId: "rogers-1500-fttb" } }],
   ];
   for (const [mode, selections] of cases) {
-    it(`${mode}: email text, HTML and PDF carry the capitalised brand line`, async () => {
+    it(`${mode}: email text, HTML and PDF carry the standard brand lines`, async () => {
       const d = { ...doc(mode, selections), isPreview: false, previewReason: null };
       expect(d.mode).toBe(mode);
-      const line = "On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner";
+      const line = "Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.";
       expect(buildQuoteEmailText(d, "A").body).toContain(line);
       expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain(line);
       expect(d.brandLines).toContain(line);
-      expect(JSON.stringify(d.brandLines)).not.toMatch(/sales partner/);
+      expect(JSON.stringify(d.brandLines)).not.toMatch(/Sales Partner|authorized/);
       expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
     }, 30000);
   }
@@ -231,15 +231,16 @@ describe("Bell $350 sign-up credit on every Bell internet package", () => {
       expect(p.credits.every((c) => c.applied)).toBe(true);
     }
   });
-  it("combined internet + landline: credit is on the internet only, once", () => {
+  it("combined internet + landline: internet credit once, landline credit once", () => {
     const r = q("ON", "bell", { bell: { internetIds: ["bell-on-100"], landlineQty: 3, layout: "combined" } });
-    expect(r.quotes[0].credits).toHaveLength(1);
+    // $350 internet credit plus ONE $150 one-time landline credit (not per line).
+    expect(r.quotes[0].credits).toHaveLength(2);
     expect(r.quotes[0].credits[0].label).toMatch(/Internet/);
-    expect(r.quotes[0].appliedCreditsCents).toBe(35000);
+    expect(r.quotes[0].appliedCreditsCents).toBe(35000 + 15000);
     expect(r.quotes[0].monthlyTotalCents).toBe(Math.round((6495 + 3 * 2871) * 1.13)); // credit never reduces the monthly total
   });
-  it("landline alone gets no credit; Rogers never gets the Bell credit", () => {
-    expect(q("ON", "bell", { bell: { landlineQty: 2 } }).quotes[0].appliedCreditsCents).toBe(0);
+  it("landline alone gets the one-time $150 credit (once, however many lines); Rogers never gets the Bell credit", () => {
+    expect(q("ON", "bell", { bell: { landlineQty: 2 } }).quotes[0].appliedCreditsCents).toBe(15000);
     expect(q("ON", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].appliedCreditsCents).toBe(0);
   });
   it("email text/HTML and PDF carry the credit consistently for individual and combined quotes", async () => {

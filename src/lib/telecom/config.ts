@@ -55,7 +55,7 @@ export const TELECOM_PARTNER_COMPANY = "Sarsh Solutions";
 
 // Required on every customer-facing telecom artefact.
 export const TELECOM_NOT_DEALER_NOTICE =
-  "Winsalot Corp. is not presented as a directly authorized Bell or Rogers dealer. Services are arranged through our partner and are subject to service availability, eligibility and final provider approval.";
+  "Winsalot Corp. is not presented as a directly authorized Bell or Rogers dealer or reseller. Services are arranged through our partner and are subject to service availability, eligibility and final provider approval.";
 
 // Branding printed on every customer-facing quotation and email. This is
 // descriptive wording only; it is never combined with a claim that Winsalot
@@ -75,6 +75,14 @@ export const TELECOM_CREDIT_BANNERS = {
 } as const;
 export const TELECOM_CREDIT_BANNER_TIMING = "Applied to your second invoice.";
 
+// Bell Business Landline one-time bill credit (same green banner style). The
+// amount mirrors the catalogue credit on the landline; it is never deducted
+// from the recurring monthly price.
+export const TELECOM_LANDLINE_CREDIT_BANNER = {
+  amountCents: 15000,
+  qualifier: "Bell Business Landline · one-time credit, not deducted from the monthly price",
+} as const;
+
 export const TELECOM_INTERNET_BENEFITS = {
   heading: "Included with your internet package",
   modem: "Modem included",
@@ -84,7 +92,15 @@ export const TELECOM_INTERNET_BENEFITS = {
   installWaivedCents: { bell: 12500, rogers: 9999 },
 } as const;
 
-export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner"] as const;
+// Standard branding block for every customer-facing Bell and Rogers telecom
+// email and quotation (HTML email, plain-text email and PDF). Line 0 is the
+// company name, line 1 the tagline, line 2 the preparation statement. Never
+// paired with an "authorized dealer / reseller" claim.
+export const TELECOM_BRAND_LINES = [
+  "Winsalot Corp.",
+  "Business Telecommunications Solutions",
+  "Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
+] as const;
 
 export type TelecomNavLink = { label: string; href: string };
 
