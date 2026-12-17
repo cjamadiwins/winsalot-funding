@@ -107,7 +107,7 @@ describe("Bell Business Landline", () => {
   it("is $28.71 before tax with the four features and the all-calling-features line", () => {
     const l = MOCK_CATALOGUE.items.find((i) => i.id === "bell-landline")!;
     expect(l.monthlyCents).toBe(2871);
-    expect(l.features?.map((f) => f.text)).toEqual(["All included calling features", "Call Display", "Call Waiting", "Call Forward", "Voicemail"]);
+    expect(l.features?.map((f) => f.text)).toEqual(["All included calling features", "Call Display", "Call Waiting", "Call Forwarding", "Voicemail"]);
   });
   it("the CA$150 credit is one-time, on the second invoice, never deducted from the monthly price", () => {
     const r = buildQuote({ province: "ON", mode: "bell", selections: sel(3), asOf: ASOF }, MOCK_CATALOGUE).quotes[0];
@@ -123,7 +123,7 @@ describe("Bell Business Landline", () => {
     const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
     expect(html).toMatch(/color:#15803d">CA\$150\.00 one-time bill credit applied to your second invoice/);
     expect(buildQuoteEmailText(d, "A").body).toContain("CA$150.00 one-time bill credit applied to your second invoice");
-    for (const f of ["Call Display", "Call Waiting", "Call Forward", "Voicemail"]) expect(html).toContain(f);
+    for (const f of ["Call Display", "Call Waiting", "Call Forwarding", "Voicemail"]) expect(html).toContain(f);
     expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
     expect(read("src/components/telecom/QuoteBuilder.tsx")).toMatch(/border-emerald-600 bg-emerald-50[^"]*" data-bill-credit="landline"/);
     expect(read("src/components/telecom/PromotionBanner.tsx")).toMatch(/LandlineCreditBanner/);

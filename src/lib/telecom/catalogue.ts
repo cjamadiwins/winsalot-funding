@@ -183,7 +183,7 @@ export const MOCK_CATALOGUE: Catalogue = {
         { text: "All included calling features" },
         { text: "Call Display" },
         { text: "Call Waiting" },
-        { text: "Call Forward" },
+        { text: "Call Forwarding" },
         { text: "Voicemail" },
       ],
       notes: "Provincial availability to be confirmed.",
