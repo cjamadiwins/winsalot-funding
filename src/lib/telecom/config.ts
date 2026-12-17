@@ -60,7 +60,7 @@ export const TELECOM_NOT_DEALER_NOTICE =
 // Branding printed on every customer-facing quotation and email. This is
 // descriptive wording only; it is never combined with a claim that Winsalot
 // is an authorized dealer (TELECOM_NOT_DEALER_NOTICE stays on every artefact).
-export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions, a Bell and Rogers sales partner"] as const;
+export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner"] as const;
 
 export type TelecomNavLink = { label: string; href: string };
 
@@ -105,4 +105,19 @@ export type TelecomProviderFilter = TelecomProviderKey | "all";
 export function parseProviderFilter(value: string | string[] | undefined | null): TelecomProviderFilter {
   const v = Array.isArray(value) ? value[0] : value;
   return v === "bell" || v === "rogers" ? v : "all";
+}
+
+// Saved Quotations list filter (independent of the campaign switcher).
+export type QuoteListFilter = "all" | "bell" | "rogers" | "both";
+export const QUOTE_LIST_FILTERS: { key: QuoteListFilter; label: string }[] = [
+  { key: "all", label: "All Quotations" },
+  { key: "bell", label: "Bell" },
+  { key: "rogers", label: "Rogers" },
+  { key: "both", label: "Bell & Rogers" },
+];
+// Stored quote mode for each filter ("compare" = Bell & Rogers combined).
+export const QUOTE_LIST_MODE: Record<Exclude<QuoteListFilter, "all">, "bell" | "rogers" | "compare"> = { bell: "bell", rogers: "rogers", both: "compare" };
+export function parseQuoteListFilter(value: string | string[] | undefined | null): QuoteListFilter {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v === "bell" || v === "rogers" || v === "both" ? v : "all";
 }

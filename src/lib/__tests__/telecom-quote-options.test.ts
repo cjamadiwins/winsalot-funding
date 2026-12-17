@@ -107,7 +107,7 @@ describe("documents, email and PDF", () => {
     for (const b of [t, h]) {
       expect(b).toContain(ALTERNATIVES_NOTE);
       expect(b).toContain("Option 2 of 2");
-      expect(b).toContain("On behalf of Sarsh Solutions, a Bell and Rogers sales partner");
+      expect(b).toContain("On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner");
     }
     expect(TELECOM_BRAND_LINES[0]).toBe("Winsalot Corp.");
     expect(t).not.toMatch(/commission/i);
@@ -185,4 +185,33 @@ describe("resend", () => {
     expect((await resendQuote(base(repo))).ok).toBe(false);
     expect(canEmailQuote(row.document).ok).toBe(false);
   });
+});
+
+import { parseQuoteListFilter, QUOTE_LIST_FILTERS, QUOTE_LIST_MODE } from "../telecom/config";
+
+describe("saved quotations filter and branding for all three quotation types", () => {
+  it("filters are independent of the campaign switcher and map to stored modes", () => {
+    expect(QUOTE_LIST_FILTERS.map((f) => f.label)).toEqual(["All Quotations", "Bell", "Rogers", "Bell & Rogers"]);
+    expect(parseQuoteListFilter(undefined)).toBe("all");
+    expect(parseQuoteListFilter("nope")).toBe("all");
+    expect(QUOTE_LIST_MODE).toEqual({ bell: "bell", rogers: "rogers", both: "compare" });
+    expect(parseQuoteListFilter("both")).toBe("both");
+  });
+  const cases: [QuoteMode, { bell?: ProviderSelection; rogers?: ProviderSelection }][] = [
+    ["bell", { bell: { internetId: "bell-on-100" } }],
+    ["rogers", { rogers: { internetId: "rogers-1500-fttb" } }],
+    ["compare", { bell: { internetId: "bell-on-100" }, rogers: { internetId: "rogers-1500-fttb" } }],
+  ];
+  for (const [mode, selections] of cases) {
+    it(`${mode}: email text, HTML and PDF carry the capitalised brand line`, async () => {
+      const d = { ...doc(mode, selections), isPreview: false, previewReason: null };
+      expect(d.mode).toBe(mode);
+      const line = "On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner";
+      expect(buildQuoteEmailText(d, "A").body).toContain(line);
+      expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain(line);
+      expect(d.brandLines).toContain(line);
+      expect(JSON.stringify(d.brandLines)).not.toMatch(/sales partner/);
+      expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
+    }, 30000);
+  }
 });
