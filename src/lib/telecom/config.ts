@@ -111,6 +111,7 @@ export const TELECOM_NAV_LINKS: TelecomNavLink[] = [
   { label: "Telecom Call Lists", href: "/telecom/call-lists" },
   { label: "Pricing Catalogue", href: "/telecom/pricing" },
   { label: "Customer Quotations", href: "/telecom/quotes" },
+  { label: "Customer Orders", href: "/telecom/orders" },
   { label: "Partner Submissions", href: "/telecom/submissions" },
   { label: "Sales & Commissions", href: "/telecom/sales" },
 ];

@@ -1,0 +1,115 @@
+import { notFound } from "next/navigation";
+import Notice from "@/components/telecom/Notice";
+import ProviderLogo from "@/components/telecom/ProviderLogo";
+import { PageHeader } from "@/components/telecom/TelecomPageParts";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { requireTelecomUser } from "@/lib/telecom-auth";
+import {
+  allowedOrderStatuses, emailDeliveryLabel, ORDER_ACK_DISCLAIMER, ORDER_STATUS_LABELS, ORDER_STATUS_STYLE, ORDER_STATUSES,
+  type OrderDetails, type OrderSnapshot, type OrderStatus,
+} from "@/lib/telecom/order";
+import { forwardOrderAction, resendOrderConfirmationAction, updateOrderStatusAction } from "../../order-actions";
+
+const TRACK: OrderStatus[] = ["order_submitted", "pending_contract", "contract_signed", "installation_scheduled", "service_activated"];
+
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const access = await requireTelecomUser();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  // Session client: RLS limits an agent to their own orders.
+  const db = await createSupabaseServerClient();
+  const { data: o } = await db.from("telecom_orders").select("*").eq("id", id).maybeSingle();
+  if (!o) notFound();
+  const { data: events } = await db.from("telecom_order_events").select("status, note, actor_name, created_at").eq("order_id", id).order("created_at", { ascending: true });
+  const admin = getSupabaseAdmin();
+  const { data: ack } = o.ack_email_id ? await admin.from("leadgen_emails").select("status, delivered_at, opened_at").eq("id", o.ack_email_id as string).maybeSingle() : { data: null };
+  const { data: user } = await admin.from("leadgen_users").select("full_name, email").eq("id", o.submitted_by as string).maybeSingle();
+  const d = o.details as OrderDetails;
+  const s = o.snapshot as OrderSnapshot;
+  const status = o.status as OrderStatus;
+  const isAdmin = access.level === "admin";
+  const next = allowedOrderStatuses(status);
+  const provider = o.provider as "bell" | "rogers";
+  const rows: [string, string][] = [
+    ["Owner's full name", d.ownerName], ["Legal business name", d.legalBusinessName], ["Customer email", d.customerEmail], ["Contact number", d.contactNumber],
+    ["Service address", `${d.serviceAddress}${d.unitOrFloor ? `, Unit/Floor ${d.unitOrFloor}` : ""}`], ["Business address", d.businessAddressSame ? "Same as service address" : d.businessAddress],
+    ["Site contact", `${d.siteContactName} (${d.siteContactNumber})`], ["Province / postal code", `${d.province} ${d.postalCode}`], ["Additional notes", d.notes || "None"],
+  ];
+  return (
+    <>
+      <PageHeader title={`Order ${o.ref}`} subtitle={`Submitted ${(o.submitted_at as string).slice(0, 10)} by ${(user?.full_name as string) || (user?.email as string) || "agent"} · quotation ${s.quoteRef}`}>
+        <span className="flex items-center gap-3"><ProviderLogo provider={provider} showName /><span className={`rounded px-2 py-1 text-xs font-semibold ${ORDER_STATUS_STYLE[status]}`}>{ORDER_STATUS_LABELS[status]}</span></span>
+      </PageHeader>
+      <Notice ok={sp.ok} error={sp.error} />
+      <p className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">{ORDER_ACK_DISCLAIMER}</p>
+
+      <ol className="mb-6 flex flex-wrap gap-2" aria-label="Order tracking">
+        {TRACK.map((t) => {
+          const reached = (events ?? []).some((e) => e.status === t);
+          return <li key={t} className={`rounded-full border px-3 py-1 text-xs ${status === t ? "border-slate-900 bg-slate-900 text-white" : reached ? "border-green-600 bg-green-50 text-green-800" : "text-slate-500"}`}>{ORDER_STATUS_LABELS[t]}</li>;
+        })}
+        {status === "order_cancelled" && <li className="rounded-full border border-red-600 bg-red-50 px-3 py-1 text-xs text-red-800">{ORDER_STATUS_LABELS.order_cancelled}</li>}
+      </ol>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-xl border bg-white p-4">
+          <h2 className="mb-2 text-sm font-semibold">Order details</h2>
+          <dl className="space-y-1.5 text-sm">{rows.map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+        </section>
+        <section className="rounded-xl border bg-white p-4">
+          <h2 className="mb-2 text-sm font-semibold">Selected service and plan</h2>
+          <div className="text-sm font-medium">{s.serviceSummary}</div>
+          {s.lines.map((l) => <div key={l.label} className="flex justify-between text-sm"><span>{l.label} × {l.qty}</span><span className="tabular-nums">{l.total}</span></div>)}
+          {s.discounts.map((x) => <div key={x.label} className="flex justify-between text-sm text-green-700"><span>{x.label}</span><span className="tabular-nums">{x.amount}</span></div>)}
+          <div className="mt-1 flex justify-between border-t pt-1 text-sm"><span>Monthly price (before tax)</span><span className="tabular-nums">{s.subtotal}</span></div>
+          {s.taxes.map((t) => <div key={t.name} className="flex justify-between text-sm text-slate-600"><span>{t.name}</span><span className="tabular-nums">{t.amount}</span></div>)}
+          <div className="flex justify-between border-t pt-1 font-bold"><span>Monthly total (after tax)</span><span className="tabular-nums">{s.monthlyTotal}</span></div>
+          {s.term && <div className="mt-1 text-xs text-slate-600">{s.term}</div>}
+          {s.credits.map((c) => <div key={c} className="mt-2 rounded border-2 border-emerald-600 bg-emerald-50 p-2 text-sm font-bold text-emerald-700">{c}</div>)}
+        </section>
+
+        <section className="rounded-xl border bg-white p-4">
+          <h2 className="mb-2 text-sm font-semibold">Customer confirmation email</h2>
+          <p className="text-sm">Status: <b>{emailDeliveryLabel(ack)}</b>{o.ack_sent_at ? ` · sent ${(o.ack_sent_at as string).slice(0, 10)}` : ""}</p>
+          {o.ack_error && <p className="mt-1 text-xs text-amber-800">{o.ack_error as string}</p>}
+          {status !== "order_cancelled" && (
+            <form action={resendOrderConfirmationAction} className="mt-2"><input type="hidden" name="id" value={id} />
+              <button className="rounded border px-3 py-1 text-sm">{o.ack_email_id ? "Resend confirmation email" : "Send confirmation email"}</button>
+            </form>
+          )}
+        </section>
+
+        <section className="rounded-xl border bg-white p-4">
+          <h2 className="mb-2 text-sm font-semibold">Sarsh Solutions</h2>
+          {o.forwarded_at ? <p className="text-sm">Forwarded {(o.forwarded_at as string).slice(0, 10)}.</p> : <p className="text-sm text-slate-600">Not forwarded yet.</p>}
+          {isAdmin && !o.forwarded_at && status !== "order_cancelled" && (
+            <form action={forwardOrderAction} className="mt-2"><input type="hidden" name="id" value={id} />
+              <button className="rounded bg-slate-900 px-3 py-1 text-sm text-white">Forward order to Sarsh Solutions</button>
+            </form>
+          )}
+        </section>
+      </div>
+
+      {isAdmin && next.length > 0 && (
+        <section className="mt-6 rounded-xl border bg-white p-4">
+          <h2 className="mb-2 text-sm font-semibold">Update order status</h2>
+          <form action={updateOrderStatusAction} className="flex flex-wrap items-end gap-2"><input type="hidden" name="id" value={id} />
+            <select name="status" className="rounded border px-2 py-1 text-sm">{ORDER_STATUSES.filter((x) => next.includes(x)).map((x) => <option key={x} value={x}>{ORDER_STATUS_LABELS[x]}</option>)}</select>
+            <input name="note" placeholder="Note (required to cancel)" className="min-w-64 rounded border px-2 py-1 text-sm" />
+            <button className="rounded bg-slate-900 px-3 py-1 text-sm text-white">Update status</button>
+          </form>
+          <p className="mt-2 text-xs text-slate-500">Order status is separate from commission. Commission eligibility follows the partner referral milestones on Partner Submissions and the Commission Dashboard.</p>
+        </section>
+      )}
+
+      <section className="mt-6 rounded-xl border bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold">History</h2>
+        <ul className="space-y-1 text-sm">
+          {(events ?? []).map((e, i) => <li key={i}><b>{ORDER_STATUS_LABELS[e.status as OrderStatus]}</b> · {(e.created_at as string).slice(0, 16).replace("T", " ")} · {(e.actor_name as string) ?? ""}{e.note ? ` · ${e.note as string}` : ""}</li>)}
+        </ul>
+      </section>
+    </>
+  );
+}

@@ -1,0 +1,329 @@
+// Telecom order submission (pure): form validation, the order snapshot taken
+// from the frozen quotation, tracking statuses, duplicate keys and the
+// customer / partner email bodies.
+//
+// An ORDER is the customer's request to proceed, entered by a Winsalot agent
+// after the quotation was accepted. It is NOT carrier approval and NOT an
+// installation confirmation, and it is deliberately separate from the
+// commission records: nothing in this module (or the order workflow) creates,
+// confirms or changes a commission sale. Commission eligibility keeps
+// following the existing referral milestones.
+import { normalizePhoneNumber } from "@/lib/dnc-types";
+import type { ProviderKey } from "./catalogue";
+import { TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import type { QuoteDocProvider, QuoteDocument } from "./quote-document";
+
+// ----------------------------------------------------------- statuses
+export const ORDER_STATUSES = ["order_submitted", "pending_contract", "contract_signed", "installation_scheduled", "service_activated", "order_cancelled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  order_submitted: "Order Submitted",
+  pending_contract: "Pending Contract",
+  contract_signed: "Contract Signed",
+  installation_scheduled: "Installation Scheduled",
+  service_activated: "Service Activated",
+  order_cancelled: "Order Cancelled",
+};
+
+export const ORDER_STATUS_STYLE: Record<OrderStatus, string> = {
+  order_submitted: "bg-blue-50 text-blue-800",
+  pending_contract: "bg-amber-50 text-amber-900",
+  contract_signed: "bg-indigo-100 text-indigo-900",
+  installation_scheduled: "bg-purple-100 text-purple-900",
+  service_activated: "bg-green-100 text-green-800",
+  order_cancelled: "bg-red-50 text-red-800",
+};
+
+// Forward-only. Installation is skipped for services that need none, so a
+// signed contract may go straight to activation. An order can be cancelled at
+// any point before it is activated; activated and cancelled are final.
+const NEXT: Record<OrderStatus, OrderStatus[]> = {
+  order_submitted: ["pending_contract", "order_cancelled"],
+  pending_contract: ["contract_signed", "order_cancelled"],
+  contract_signed: ["installation_scheduled", "service_activated", "order_cancelled"],
+  installation_scheduled: ["service_activated", "order_cancelled"],
+  service_activated: [],
+  order_cancelled: [],
+};
+
+export function allowedOrderStatuses(from: OrderStatus): OrderStatus[] {
+  return NEXT[from];
+}
+export function canOrderTransition(from: OrderStatus, to: OrderStatus): boolean {
+  return NEXT[from].includes(to);
+}
+export function isFinalOrderStatus(s: OrderStatus): boolean {
+  return NEXT[s].length === 0;
+}
+export function isOrderStatus(v: string): v is OrderStatus {
+  return (ORDER_STATUSES as readonly string[]).includes(v);
+}
+
+// ------------------------------------------------------------- the form
+export type OrderFormInput = {
+  ownerName: string;
+  legalBusinessName: string;
+  customerEmail: string;
+  contactNumber: string;
+  serviceAddress: string;
+  businessAddressSame: boolean;
+  businessAddress: string;
+  unitOrFloor: string;
+  siteContactName: string;
+  siteContactNumber: string;
+  province: string;
+  postalCode: string;
+  provider: ProviderKey;
+  // Which of the quotation's options for this provider the customer chose (1-based).
+  optionIndex: number;
+  notes: string;
+  consentGiven: boolean;
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const POSTAL_RE = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d$/i;
+const PROVINCES = ["ON", "AB", "BC", "QC"];
+
+export function normalizePostalCode(v: string): string {
+  const c = v.replace(/[\s-]/g, "").toUpperCase();
+  return c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : v.trim().toUpperCase();
+}
+
+// Trims and bounds every free-text field; the server never trusts the browser.
+export function cleanOrderForm(raw: Partial<Record<keyof OrderFormInput, unknown>>): OrderFormInput {
+  const s = (k: keyof OrderFormInput, max = 200) => (typeof raw[k] === "string" ? (raw[k] as string).trim().slice(0, max) : "");
+  const same = raw.businessAddressSame === true;
+  const serviceAddress = s("serviceAddress", 300);
+  return {
+    ownerName: s("ownerName"), legalBusinessName: s("legalBusinessName"), customerEmail: s("customerEmail"), contactNumber: s("contactNumber", 40),
+    serviceAddress, businessAddressSame: same, businessAddress: same ? serviceAddress : s("businessAddress", 300),
+    unitOrFloor: s("unitOrFloor", 40), siteContactName: s("siteContactName"), siteContactNumber: s("siteContactNumber", 40),
+    province: s("province", 2).toUpperCase(), postalCode: normalizePostalCode(s("postalCode", 12)),
+    provider: raw.provider === "rogers" ? "rogers" : "bell",
+    optionIndex: Number.isInteger(raw.optionIndex) && (raw.optionIndex as number) > 0 ? (raw.optionIndex as number) : 1,
+    notes: s("notes", 1000), consentGiven: raw.consentGiven === true,
+  };
+}
+
+export function validateOrderForm(f: OrderFormInput): string[] {
+  const errs: string[] = [];
+  if (!f.ownerName) errs.push("Owner's full name is required.");
+  if (!f.legalBusinessName) errs.push("Legal business name is required.");
+  if (!EMAIL_RE.test(f.customerEmail)) errs.push("A valid customer email address is required.");
+  const phone = normalizePhoneNumber(f.contactNumber);
+  if (!phone || phone.length !== 10) errs.push("A valid 10-digit contact number is required.");
+  if (!f.serviceAddress) errs.push("Service address is required.");
+  if (!f.businessAddressSame && !f.businessAddress) errs.push("Business address is required (or tick \"Business address is the same as service address\").");
+  if (!f.siteContactName) errs.push("Site contact name is required.");
+  const sitePhone = normalizePhoneNumber(f.siteContactNumber);
+  if (!sitePhone || sitePhone.length !== 10) errs.push("A valid 10-digit site contact number is required.");
+  if (!PROVINCES.includes(f.province)) errs.push("Choose a province.");
+  if (!POSTAL_RE.test(f.postalCode)) errs.push("Enter a valid Canadian postal code (for example M5V 2T6).");
+  if (!f.consentGiven) errs.push("Confirm that the customer agreed to place this order and to have their details shared with Sarsh Solutions.");
+  return errs;
+}
+
+// ------------------------------------------------ snapshot from the quote
+export type OrderSnapshot = {
+  quoteRef: string;
+  optionLabel: string;
+  lines: { label: string; qty: number; total: string }[];
+  discounts: { label: string; amount: string }[];
+  subtotal: string; // monthly price before tax
+  taxes: { name: string; amount: string }[];
+  monthlyTotal: string; // after tax
+  term: string;
+  // Promotional bill credits exactly as quoted (never deducted from the monthly price).
+  credits: string[];
+  oneTime: { total: string } | null;
+  // Human summary of the selected service and plan.
+  serviceSummary: string;
+};
+
+export function providerOptions(doc: QuoteDocument, provider: ProviderKey): QuoteDocProvider[] {
+  return doc.providers.filter((p) => p.provider === provider);
+}
+
+// Everything customer-facing is read from the FROZEN quotation document, so
+// prices, taxes and credits on an order can never differ from what the
+// customer was quoted - nothing numeric comes from the browser.
+export function snapshotFromQuote(doc: QuoteDocument, provider: ProviderKey, optionIndex: number): OrderSnapshot | null {
+  const opts = providerOptions(doc, provider);
+  const opt = opts[optionIndex - 1];
+  if (!opt || opt.errors.length) return null;
+  const credits = [
+    ...(opt.promotions ?? []).map((n) => n.detail),
+    ...(opt.billCredits ?? []).map((c) => c.text),
+    ...opt.internetRows.filter((r) => r.label === "Promotional credit" && r.value && !["None", "To be confirmed"].includes(r.value) && !(opt.promotions ?? []).length).map((r) => r.value),
+  ];
+  return {
+    quoteRef: doc.ref,
+    optionLabel: opt.optionLabel ?? opt.providerName,
+    lines: opt.lines, discounts: opt.discounts, subtotal: opt.subtotal, taxes: opt.taxes, monthlyTotal: opt.monthlyTotal, term: opt.term,
+    credits: [...new Set(credits)],
+    oneTime: opt.oneTime ? { total: opt.oneTime.total } : null,
+    serviceSummary: opt.lines.map((l) => (l.qty > 1 ? `${l.label} x ${l.qty}` : l.label)).join(" + ") || (opt.optionLabel ?? opt.providerName),
+  };
+}
+
+export function providerLabel(p: ProviderKey): string {
+  return p === "bell" ? "Bell" : "Rogers";
+}
+
+// ------------------------------------------------------- duplicate keys
+// One order per quotation + provider, and one live order per provider + site
+// + chosen plan. A cancelled order releases its keys so it can be re-entered.
+export function orderDedupeKeys(a: { provider: ProviderKey; quoteId: string; serviceAddress: string; postalCode: string; unitOrFloor: string; serviceSummary: string }): string[] {
+  const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return [
+    `${a.provider}|quote|${a.quoteId}`,
+    `${a.provider}|site|${norm(a.serviceAddress)}|${norm(a.postalCode)}|${norm(a.unitOrFloor)}|${norm(a.serviceSummary)}`,
+  ];
+}
+
+// ------------------------------------------------- customer confirmation
+export const ORDER_ACK_DISCLAIMER =
+  "This email acknowledges that your order has been entered into our system. It is not final approval from Bell or Rogers and it is not an installation confirmation. Availability, eligibility and the installation date are confirmed by the provider.";
+
+export type OrderEmailData = {
+  ref: string;
+  provider: ProviderKey;
+  customerName: string;
+  legalBusinessName: string;
+  serviceSummary: string;
+  serviceAddress: string;
+};
+
+export function orderConfirmationSubject(provider: ProviderKey): string {
+  return `Thank You for Your Order – ${providerLabel(provider)} Business Services`;
+}
+
+const SIGN_OFF = ["Best regards,", "Winsalot Corp.", "On behalf of Sarsh Solutions", "Bell & Rogers Sales Partner"];
+
+export function buildOrderConfirmationText(d: OrderEmailData, opts: { unsubscribeUrl?: string } = {}): { subject: string; body: string } {
+  const body = [
+    `Dear ${d.customerName},`,
+    "",
+    "Thank you for choosing Winsalot Corp. to assist with your business telecommunications needs.",
+    "",
+    "We are pleased to confirm that your order has been successfully entered into our system.",
+    "",
+    "Order Summary",
+    `- Business Name: ${d.legalBusinessName}`,
+    `- Order Reference: ${d.ref}`,
+    `- Service Provider: ${providerLabel(d.provider)}`,
+    `- Selected Service: ${d.serviceSummary}`,
+    `- Service Address: ${d.serviceAddress}`,
+    "",
+    "What Happens Next?",
+    "Our telecommunications sales partner, Sarsh Solutions, will contact you via email with your service agreement for review and electronic signature.",
+    "",
+    "For services requiring installation, the estimated installation timeline is 7–10 business days, subject to service availability and confirmation.",
+    "",
+    "Please monitor your inbox and junk mail folder for further communication regarding your order.",
+    "",
+    ORDER_ACK_DISCLAIMER,
+    "",
+    "Thank you for your business. We look forward to helping you stay connected.",
+    "",
+    ...SIGN_OFF,
+    "",
+    ...TELECOM_BRAND_LINES.slice(1),
+    "",
+    TELECOM_NOT_DEALER_NOTICE,
+    ...(opts.unsubscribeUrl ? ["", `To stop receiving emails from us, unsubscribe: ${opts.unsubscribeUrl}`] : []),
+  ].join("\n");
+  return { subject: orderConfirmationSubject(d.provider), body };
+}
+
+const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C" };
+
+// Same branded layout as the quotation email: Winsalot header, the provider's
+// own logo (absolute URL under siteUrl) and accent, brand lines, dealer notice.
+export function buildOrderConfirmationHtml(d: OrderEmailData, opts: { siteUrl: string; unsubscribeUrl?: string }): string {
+  const site = opts.siteUrl.replace(/\/$/, "");
+  const logo = TELECOM_LOGO_ASSETS[d.provider];
+  const row = (k: string, v: string) => `<tr><td style="padding:3px 0;color:#475569;width:150px;vertical-align:top">${esc(k)}</td><td style="padding:3px 0"><strong>${esc(v)}</strong></td></tr>`;
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
+<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(TELECOM_BRAND_LINES[0])}</strong><div style="font-size:13px;color:#475569;margin-top:2px">${esc(TELECOM_BRAND_LINES[1])}</div></div>
+<p>Dear ${esc(d.customerName)},</p>
+<p>Thank you for choosing Winsalot Corp. to assist with your business telecommunications needs.</p>
+<p>We are pleased to confirm that your order has been successfully entered into our system.</p>
+<div style="border:1px solid #e2e8f0;border-top:4px solid ${ACCENT[d.provider]};border-radius:8px;padding:14px;margin:12px 0">
+${logo ? `<img src="${site}${logo}" alt="${esc(providerLabel(d.provider))} Business" height="32" style="height:32px;display:block;margin-bottom:8px">` : ""}
+<div style="font-size:15px;font-weight:bold;margin-bottom:6px">Order Summary</div>
+<table style="width:100%;font-size:14px;border-collapse:collapse">${row("Business Name", d.legalBusinessName)}${row("Order Reference", d.ref)}${row("Service Provider", providerLabel(d.provider))}${row("Selected Service", d.serviceSummary)}${row("Service Address", d.serviceAddress)}</table>
+</div>
+<div style="font-size:15px;font-weight:bold;margin-top:14px">What Happens Next?</div>
+<p>Our telecommunications sales partner, Sarsh Solutions, will contact you via email with your service agreement for review and electronic signature.</p>
+<p>For services requiring installation, the estimated installation timeline is 7–10 business days, subject to service availability and confirmation.</p>
+<p>Please monitor your inbox and junk mail folder for further communication regarding your order.</p>
+<p style="font-size:13px;background:#f1f5f9;padding:8px;border-radius:6px"><strong>${esc(ORDER_ACK_DISCLAIMER)}</strong></p>
+<p>Thank you for your business. We look forward to helping you stay connected.</p>
+<p>Best regards,<br>Winsalot Corp.<br>On behalf of Sarsh Solutions<br>Bell &amp; Rogers Sales Partner</p>
+<p style="font-size:12px;color:#475569">${TELECOM_BRAND_LINES.slice(1).map(esc).join("<br>")}</p>
+<p style="font-size:11px;color:#94a3b8">${esc(TELECOM_NOT_DEALER_NOTICE)}</p>
+${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
+</div>`;
+}
+
+// -------------------------------------------------------- partner email
+export type OrderDetails = Omit<OrderFormInput, "consentGiven" | "optionIndex"> & { consentRecordedAt: string };
+
+// Plain-text order details for Sarsh Solutions. Order and customer data only:
+// never commission rates, earnings or any financial dashboard data.
+export function buildOrderPartnerEmailText(a: {
+  partnerName: string; ref: string; details: OrderDetails; snapshot: OrderSnapshot; submittedAt: string; submittedBy: string; senderName: string;
+}): { subject: string; body: string } {
+  const d = a.details;
+  const s = a.snapshot;
+  const name = `${providerLabel(d.provider)} Business`;
+  const body = [
+    `Hello ${a.partnerName},`,
+    "",
+    `PROVIDER: ${name.toUpperCase()}`,
+    "",
+    `A customer order has been submitted for ${name} (order reference ${a.ref}). The customer has agreed to place this order and to have their details shared with you; consent was recorded ${d.consentRecordedAt}. Please send the customer their service agreement for review and electronic signature.`,
+    "",
+    `Order reference: ${a.ref}`,
+    `Submitted: ${a.submittedAt.slice(0, 10)} by ${a.submittedBy}`,
+    `Quotation: ${s.quoteRef} (PDF attached)`,
+    "",
+    `Owner: ${d.ownerName}`,
+    `Legal business name: ${d.legalBusinessName}`,
+    `Email: ${d.customerEmail}`,
+    `Contact number: ${d.contactNumber}`,
+    `Service address: ${d.serviceAddress}${d.unitOrFloor ? `, Unit/Floor ${d.unitOrFloor}` : ""}`,
+    `Business address: ${d.businessAddressSame ? "Same as service address" : d.businessAddress}`,
+    `Province / postal code: ${d.province} ${d.postalCode}`,
+    `Site contact: ${d.siteContactName} (${d.siteContactNumber})`,
+    "",
+    `Selected service: ${s.serviceSummary}`,
+    ...s.lines.map((l) => `  ${l.label} x ${l.qty}: ${l.total}`),
+    ...s.discounts.map((x) => `  ${x.label}: ${x.amount}`),
+    `Monthly price (before tax): ${s.subtotal}`,
+    ...s.taxes.map((t) => `  ${t.name}: ${t.amount}`),
+    `Monthly total (after tax): ${s.monthlyTotal}`,
+    ...(s.term ? [`Term: ${s.term}`] : []),
+    ...s.credits.map((c) => `Bill credit: ${c}`),
+    "",
+    ...(d.notes ? [`Additional notes: ${d.notes}`, ""] : []),
+    "The quotation is subject to service availability, eligibility and final provider approval. Please reply with the order status so we can keep our records current.",
+    "",
+    a.senderName,
+    "Winsalot Corp.",
+  ].join("\n");
+  return { subject: `[${d.provider.toUpperCase()}] New order ${a.ref} - ${name} - ${d.legalBusinessName}`, body };
+}
+
+// Email delivery state shown next to an order, derived from the existing email log.
+export function emailDeliveryLabel(e: { status?: string | null; delivered_at?: string | null; opened_at?: string | null } | null | undefined): string {
+  if (!e) return "Not sent";
+  if (e.opened_at || e.status === "opened" || e.status === "clicked") return "Opened";
+  if (e.delivered_at || e.status === "delivered") return "Delivered";
+  if (e.status === "bounced" || e.status === "complained") return "Bounced";
+  if (e.status === "failed") return "Failed";
+  return "Sent";
+}

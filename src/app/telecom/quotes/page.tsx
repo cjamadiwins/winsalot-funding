@@ -1,6 +1,7 @@
 import Notice from "@/components/telecom/Notice";
 import ProviderLogo from "@/components/telecom/ProviderLogo";
 import QuoteBuilder, { type QuoteLeadPrefill, type QuoteRevisePrefill } from "@/components/telecom/QuoteBuilder";
+import SubmitOrderButton from "@/components/telecom/SubmitOrderButton";
 import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
@@ -118,6 +119,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                         <form action={recordQuoteResponseAction}><input type="hidden" name="id" value={id} /><input type="hidden" name="response" value="declined" /><button className="rounded border px-2 py-0.5 text-xs">Declined</button></form>
                       </div>
                     )}
+                    {status === "accepted" && <div className="mb-2"><SubmitOrderButton href={`/telecom/orders/new?quote=${id}`} compact /></div>}
                     {status === "accepted" && (
                       <form action={submitReferralAction} className="space-y-1">
                         <input type="hidden" name="quoteId" value={id} />
