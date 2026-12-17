@@ -1,5 +1,5 @@
 -- Business Telecom, migration 5: customer orders (Submit Order).
--- STATUS: NOT APPLIED. Verified locally (PGlite + RLS tests) and read-only against production schema; apply only with admin approval (no paid branch).
+-- STATUS: APPLIED to Business Finance production on 2026-12-17 with admin approval (additive only; no existing data touched).
 -- ADDITIVE ONLY: new telecom_ tables with RLS. No existing table, column, policy or
 -- function is altered. Requires 20261216000000_telecom_foundation.sql and
 -- 20261216000100_telecom_quotes_referrals.sql first.
