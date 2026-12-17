@@ -1,5 +1,7 @@
 import {
   formatCents,
+  isOffered,
+  providerAvailableIn,
   type Catalogue,
   type CatalogueItem,
   type ProviderKey,
@@ -98,6 +100,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue)
     if (!item.active) { q.errors.push(`${item.name} is not currently offered.`); return null; }
     if (item.promoExpires && item.promoExpires < input.asOf) { q.errors.push(`${item.name}: promotion expired ${item.promoExpires}.`); return null; }
     if (!item.provinces.includes(input.province)) { q.errors.push(`${item.name} is not available in ${input.province}.`); return null; }
+    if (!isOffered(item)) { q.errors.push(`${item.name} is not offered: its pricing and availability are not yet confirmed.`); return null; }
     if (!item.provincesConfirmed) q.warnings.push(`${item.name}: provincial availability is not yet confirmed.`);
     q.lines.push({ itemId: item.id, label: item.name, kind: item.kind, qty, unitCents: item.monthlyCents, totalCents: item.monthlyCents * qty });
     if (item.installFeeCents != null) q.warnings.push(`${item.name}: installation fee ${formatCents(item.installFeeCents)} is not included in the monthly price.`);
@@ -171,7 +174,11 @@ export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
   if (!["ON", "AB", "BC", "QC"].includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
     return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `${input.province} is not open for quoting.` };
   }
-  const providers: ProviderKey[] = input.mode === "compare" ? ["bell", "rogers"] : [input.mode];
+  // Side by side: only providers that have something quotable in this province
+  // (e.g. no confirmed Rogers plan in Alberta -> a Bell quotation only).
+  const providers: ProviderKey[] =
+    input.mode === "compare" ? (["bell", "rogers"] as ProviderKey[]).filter((p) => providerAvailableIn(cat, p, input.province, input.asOf)) : [input.mode];
+  if (providers.length === 0) return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `No plans are available to quote in ${input.province}.` };
   const quotes = providers.map((p) => quoteProvider(p, input, cat));
   let cheaper: QuoteResult["cheaper"] = null;
   if (quotes.length === 2 && quotes.every((q) => q.errors.length === 0)) {

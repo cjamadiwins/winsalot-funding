@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
-import { formatCents, itemsFor, MOCK_CATALOGUE, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
@@ -17,7 +17,10 @@ export type QuoteLeadPrefill = { id: string; province: ProvinceCode | null; cust
 export default function QuoteBuilder({ initialMode = "compare", promotions = [], lead = null }: { initialMode?: QuoteMode; promotions?: Promotion[]; lead?: QuoteLeadPrefill | null }) {
   const [province, setProvince] = useState<ProvinceCode>(lead?.province && PROVINCES.includes(lead.province) ? lead.province : "ON");
   const [showPreview, setShowPreview] = useState(false);
-  const [mode, setMode] = useState<QuoteMode>(initialMode);
+  const [chosenMode, setMode] = useState<QuoteMode>(initialMode);
+  // Rogers plans appear only where pricing and availability are confirmed (today: Ontario).
+  const rogersAvailable = providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
+  const mode: QuoteMode = rogersAvailable ? chosenMode : "bell";
   const [sel, setSel] = useState<Record<ProviderKey, ProviderSelection>>({
     bell: { internetId: null, mobileLines: [], landlineQty: 0 },
     rogers: { internetId: null, mobileLines: [], landlineQty: 0 },
@@ -108,7 +111,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
           <span className="mb-1 block text-xs font-semibold text-slate-600">Quote for</span>
           <div className="inline-flex overflow-hidden rounded-md border">
             {(["bell", "rogers", "compare"] as const).map((m) => (
-              <button key={m} type="button" onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
+              <button key={m} type="button" disabled={m !== "bell" && !rogersAvailable} title={m !== "bell" && !rogersAvailable ? `No confirmed Rogers plans in ${province} yet` : undefined} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm disabled:opacity-40 ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
                 {m === "compare" ? "Side by side" : m === "bell" ? "Bell only" : "Rogers only"}
               </button>
             ))}
@@ -170,10 +173,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                 )}
 
                 {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetId, asOf: TODAY }).map(promotionNotice).map((n) => (
-                  <div key={n.id} className="rounded-md border p-2 text-xs" style={{ borderColor: accent, backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
-                    <div className="font-semibold" style={{ color: accent }}>{n.headline}</div>
-                    <div className="text-slate-700">{n.detail}</div>
-                  </div>
+                  <p key={n.id} className="text-xs font-semibold" style={{ color: accent }}>{n.detail}</p>
                 ))}
 
                 {quote && (

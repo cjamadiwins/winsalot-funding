@@ -289,7 +289,7 @@ describe("Rogers CA$600 promotion", () => {
     expect(doc.providers.find((p) => p.provider === "bell")!.promotions).toEqual([]);
     const rogers = doc.providers.find((p) => p.provider === "rogers")!.promotions!;
     expect(rogers).toHaveLength(1);
-    expect(rogers[0].headline).toBe("CA$600.00 bill credit from Rogers");
+    expect(rogers[0].detail).toBe("CA$600.00 bill credit applied to your Rogers account.");
     expect(applicablePromotions([{ ...ROGERS_PROMO, provider: "bell" }], { provider: "rogers", province: "ON", asOf: "2026-12-17" })).toEqual([]);
   });
   it("never changes any total, tax or saving", () => {
@@ -305,10 +305,9 @@ describe("Rogers CA$600 promotion", () => {
   });
   it("is described as a bill credit - not cash back or a monthly discount", () => {
     const n = promotionNotice(ROGERS_PROMO);
-    expect(n.detail).toMatch(/bill credit/);
-    expect(n.detail).toMatch(/not cash back and not a monthly discount/);
-    expect(promotionNotice(DEFAULT_PROMOTIONS[0]).detail).toMatch(/not yet confirmed/);
-    expect(promotionNotice(DEFAULT_PROMOTIONS[0]).confirmed).toBe(false);
+    expect(n.detail).toBe("CA$600.00 bill credit applied to your Rogers account.");
+    // no cash-back / monthly-discount claim, no month of application, no request to confirm eligibility
+    for (const t of [n.detail, n.headline, promotionNotice(DEFAULT_PROMOTIONS[0]).detail]) expect(t).not.toMatch(/cash back|monthly discount|month \d|confirm|eligib/i);
   });
   it("honours province, plan, start/expiry and the active switch", () => {
     const a = (p: Partial<Promotion>, args: Partial<{ province: "ON" | "QC"; internetId: string | null; asOf: string }> = {}) =>
@@ -342,7 +341,7 @@ describe("branding and customer email", () => {
       expect(body).toContain("On behalf of Sarsh Solutions");
       expect(body).toContain("Bell and Rogers Sales Partner");
       expect(body).toContain("not presented as a directly authorized Bell or Rogers dealer");
-      expect(body).toContain("CA$600.00 bill credit from Rogers");
+      expect(body).toContain("CA$600.00 bill credit applied to your Rogers account.");
       expect(body).toContain("/unsubscribe/abc");
     }
     expect(html).toContain("https://example.test/telecom-logos/bell-logo.jpg");
@@ -418,5 +417,98 @@ describe("quote request lead link", () => {
       const r = parseQuoteBody({ ...base, leadId: bad });
       expect(r.ok && r.value.leadId).toBeNull();
     }
+  });
+});
+
+// ------------------------------------------- provinces + standardized Rogers quotation
+import { itemsFor, providerAvailableIn } from "../telecom/catalogue";
+import { QUOTE_DISCLAIMER } from "../telecom/quote-engine";
+const mkDoc = (province: "ON" | "AB" | "BC" | "QC", mode: "bell" | "rogers" | "compare", sel: Record<string, { internetId?: string }>, promotions: Promotion[] = DEFAULT_PROMOTIONS) =>
+  buildQuoteDocument({
+    ref: "WQ-2026-000010", issuedOn: "2026-12-17", validityDays: 30,
+    customer: { businessName: "Test Bakery Ltd.", contactName: "Pat Tester", email: "pat@test-bakery.invalid", phone: "", serviceAddress: "1 Test St", city: "Calgary" },
+    input: { province, mode, asOf: "2026-12-17", selections: sel, currentMonthlyBillCents: null }, catalogue: MOCK_CATALOGUE, promotions,
+  });
+
+describe("provinces", () => {
+  it("Ontario, Alberta and British Columbia are open; Quebec stays on standby", () => {
+    for (const p of ["ON", "AB", "BC"] as const) expect(buildQuote({ province: p, mode: "bell", asOf: "2026-12-17", selections: { bell: { internetId: p === "ON" ? "bell-on-100" : "bell-abbc-1500" } } }, MOCK_CATALOGUE).quotes).toHaveLength(1);
+    expect(buildQuote({ province: "QC", mode: "bell", asOf: "2026-12-17", selections: { bell: { internetId: "bell-qc-100" } } }, MOCK_CATALOGUE).quotes).toEqual([]);
+  });
+  it("Bell 1.5 Gbps in Alberta and British Columbia is CA$75.00 a month", () => {
+    for (const p of ["AB", "BC"] as const) {
+      expect(itemsFor(MOCK_CATALOGUE, "bell", "internet", p, "2026-12-17").filter((i) => i.speedMbps === 1500).map((i) => i.monthlyCents)).toEqual([7500]);
+    }
+    expect(itemsFor(MOCK_CATALOGUE, "bell", "internet", "AB", "2026-12-17").some((i) => i.id.startsWith("bell-on-"))).toBe(false); // Ontario pricing never leaks
+  });
+  it("uses the verified provincial tax: Ontario HST 13%, Alberta GST 5%; both can be issued", () => {
+    const on = mkDoc("ON", "bell", { bell: { internetId: "bell-on-100" } });
+    expect(on.providers[0].taxes).toEqual([{ name: "HST", amount: "$8.44" }]);
+    expect(on.isPreview).toBe(false);
+    const ab = mkDoc("AB", "bell", { bell: { internetId: "bell-abbc-1500" } });
+    expect(ab.providers[0].taxes).toEqual([{ name: "GST", amount: "$3.75" }]);
+    expect(ab.providers[0].monthlyTotal).toBe("$78.75");
+    expect(ab.isPreview).toBe(false);
+  });
+  it("British Columbia stays a preview until its tax rates are verified", () => {
+    const bc = mkDoc("BC", "bell", { bell: { internetId: "bell-abbc-1500" } });
+    expect(bc.isPreview).toBe(true);
+    expect(canEmailQuoteForTest(bc)).toBe(false);
+  });
+  it("Rogers is offered only where its pricing and availability are confirmed (Ontario internet)", () => {
+    expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "ON", "2026-12-17")).toBe(true);
+    expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "AB", "2026-12-17")).toBe(false);
+    expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", "ON", "2026-12-17")).toEqual([]); // unconfirmed -> hidden
+    expect(buildQuote({ province: "ON", mode: "rogers", asOf: "2026-12-17", selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }] } } }, MOCK_CATALOGUE).quotes[0].errors.join(" ")).toMatch(/not offered/);
+    // side by side in Alberta quietly becomes a Bell quotation; Rogers-only is refused
+    const cmp = mkDoc("AB", "compare", { bell: { internetId: "bell-abbc-1500" }, rogers: { internetId: "rogers-1500-fttb" } });
+    expect(cmp.providers.map((p) => p.provider)).toEqual(["bell"]);
+    expect(mkDoc("AB", "rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].errors.length).toBeGreaterThan(0);
+  });
+});
+
+function canEmailQuoteForTest(d: QuoteDocument): boolean {
+  return !d.isPreview && d.providers.every((p) => p.errors.length === 0);
+}
+
+describe("Rogers quotation matches the Bell template", () => {
+  const rogers = mkDoc("ON", "rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0];
+  const bell = mkDoc("ON", "bell", { bell: { internetId: "bell-on-100" } }).providers[0];
+  it("same rows in the same order, with the CA$600.00 bill credit as the promotional credit", () => {
+    expect(rogers.internetRows.map((r) => r.label)).toEqual(bell.internetRows.map((r) => r.label));
+    expect(rogers.internetRows.map((r) => r.label)).toEqual(["Internet speed", "Monthly cost (before tax)", "Contract length", "Promotional credit"]);
+    expect(Object.fromEntries(rogers.internetRows.map((r) => [r.label, r.value]))).toMatchObject({ "Internet speed": "1.5 Gbps", "Monthly cost (before tax)": "$80.00", "Promotional credit": "CA$600.00 bill credit" });
+    expect(rogers.accent).toBe("#DA291C");
+    expect(rogers.taxes).toEqual([{ name: "HST", amount: "$10.40" }]);
+    expect(rogers.monthlyTotal).toBe("$90.40"); // the credit never changes the monthly total
+  });
+  it("shows only the single sentence - no eligibility request, no month of application", () => {
+    expect(rogers.promotions?.map((n) => n.detail)).toEqual(["CA$600.00 bill credit applied to your Rogers account."]);
+    const all = JSON.stringify(rogers);
+    expect(all).not.toMatch(/confirm (your )?eligib|eligibility (is )?(not )?(yet )?confirmed|month 2|in month/i);
+    expect(rogers.notes.join(" ")).not.toMatch(/sign-up credit/);
+  });
+  it("the same wording and totals appear in the email (text + HTML) and the combined quotation; Bell gets no credit", () => {
+    const both = mkDoc("ON", "compare", { bell: { internetId: "bell-on-100" }, rogers: { internetId: "rogers-1500-fttb" } });
+    expect(both.providers.map((p) => p.provider)).toEqual(["bell", "rogers"]);
+    expect(both.providers[0].promotions).toEqual([]);
+    const text = buildQuoteEmailText(both, "Test Agent").body;
+    const html = buildQuoteEmailHtml(both, "Test Agent", { siteUrl: "https://example.test" });
+    for (const out of [text, html]) {
+      expect(out).toContain("CA$600.00 bill credit applied to your Rogers account.");
+      expect(out).toContain("$90.40");
+      expect(out).toContain(QUOTE_DISCLAIMER);
+      expect(out).not.toMatch(/confirm (your )?eligib/i);
+    }
+    expect(html).toContain("Rogers Business");
+    expect(html).toContain("#DA291C");
+    expect(both.disclaimer).toBe(QUOTE_DISCLAIMER); // general disclaimer retained for the PDF footer
+    expect(text).toContain("Winsalot Corp.");
+    expect(text).toContain("On behalf of Sarsh Solutions");
+  });
+  it("a Rogers quote with no internet plan, an expired or inactive promotion, or another province gets no credit", () => {
+    expect(mkDoc("ON", "rogers", { rogers: {} }).providers[0].promotions).toEqual([]);
+    expect(mkDoc("ON", "rogers", { rogers: { internetId: "rogers-1500-fttb" } }, [{ ...DEFAULT_PROMOTIONS[0], active: false }]).providers[0].promotions).toEqual([]);
+    expect(mkDoc("ON", "rogers", { rogers: { internetId: "rogers-1500-fttb" } }, [{ ...DEFAULT_PROMOTIONS[0], expiresOn: "2026-12-01" }]).providers[0].promotions).toEqual([]);
   });
 });

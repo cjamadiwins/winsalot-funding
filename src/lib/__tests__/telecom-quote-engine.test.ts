@@ -105,7 +105,9 @@ describe("Bell quote", () => {
 
 describe("Rogers quote", () => {
   it("multiple mobile lines and the $10 internet discount with a Rogers cellphone plan", () => {
-    const q = buildQuote({ province: "ON", mode: "rogers", selections: { rogers: { internetId: "rogers-1500-fttb", mobileLines: [{ planId: "rogers-mobile-40", qty: 3 }, { planId: "rogers-mobile-55", qty: 1 }] } }, asOf: ASOF }, MOCK_CATALOGUE).quotes[0];
+    // Rogers mobility is only offered once its pricing/availability are confirmed; confirm it here to test the maths.
+    const cat: Catalogue = { ...MOCK_CATALOGUE, items: MOCK_CATALOGUE.items.map((i) => (i.provider === "rogers" ? { ...i, provincesConfirmed: true } : i)) };
+    const q = buildQuote({ province: "ON", mode: "rogers", selections: { rogers: { internetId: "rogers-1500-fttb", mobileLines: [{ planId: "rogers-mobile-40", qty: 3 }, { planId: "rogers-mobile-55", qty: 1 }] } }, asOf: ASOF }, cat).quotes[0];
     expect(q.discounts).toEqual([{ label: expect.stringContaining("$10"), cents: 1000 }]);
     expect(q.subtotalCents).toBe(8000 - 1000 + 3 * 4000 + 5500);
     expect(q.warnings.join(" ")).toMatch(/eligible Rogers cellphone plans/i);

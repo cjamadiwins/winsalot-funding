@@ -92,6 +92,14 @@ export function buildQuoteDocument(args: {
           },
         ]
       : [];
+    const promoNotices = applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: sel?.internetId, asOf: input.asOf }).map(promotionNotice);
+    // Same rows as every provider: the promotional credit row shows the provider's bill credit.
+    if (promoNotices.length) {
+      const row = internetRows.find((r) => r.label === "Promotional credit");
+      const value = promoNotices.map((n) => n.headline).join(", ");
+      if (row) row.value = value;
+      else internetRows.push({ label: "Promotional credit", value });
+    }
     return {
       provider: q.provider,
       providerName: meta.name,
@@ -106,9 +114,10 @@ export function buildQuoteDocument(args: {
       savingsText:
         q.monthlySavingsCents == null ? null : `${q.monthlySavingsCents >= 0 ? "Saves" : "Costs"} ${formatCents(Math.abs(q.monthlySavingsCents))} per month compared with your current bill`,
       term: q.termMonths ? `${q.termMonths}-month term` : "Term to be confirmed",
-      notes: q.warnings,
+      // The provider's promotion stands in for the "sign-up credit to be confirmed" note.
+      notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit and contract conditions/.test(w)) : q.warnings,
       errors: q.errors,
-      promotions: applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: sel?.internetId, asOf: input.asOf }).map(promotionNotice),
+      promotions: promoNotices,
     };
   });
   const comparison =
@@ -157,7 +166,7 @@ export function canEmailQuote(doc: QuoteDocument): { ok: boolean; reasons: strin
 export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts: { unsubscribeUrl?: string } = {}): { subject: string; body: string } {
   const names = doc.providers.map((p) => p.providerName).join(" and ");
   const brand = doc.brandLines ?? [...TELECOM_BRAND_LINES];
-  const promos = doc.providers.flatMap((p) => (p.promotions ?? []).map((n) => `${n.headline}: ${n.detail}`));
+  const promos = doc.providers.flatMap((p) => (p.promotions ?? []).map((n) => n.detail));
   const lines = [
     `Hello ${doc.customer.contactName},`,
     "",
@@ -192,9 +201,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
   const cards = doc.providers
     .map((p) => {
       const meta = TELECOM_PROVIDERS[p.provider];
-      const promos = (p.promotions ?? [])
-        .map((n) => `<div style="margin-top:10px;padding:10px;border:1px solid ${meta.accent};background:${meta.accentSoft};border-radius:6px"><strong style="color:${meta.accent}">${esc(n.headline)}</strong><div style="font-size:12px;color:#334155;margin-top:4px">${esc(n.detail)}</div></div>`)
-        .join("");
+      const promos = (p.promotions ?? []).map((n) => `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(n.detail)}</div>`).join("");
       const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("");
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
 <img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.providerName)}" height="32" style="height:32px;display:block;margin-bottom:8px">

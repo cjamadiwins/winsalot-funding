@@ -26,15 +26,15 @@ export const TELECOM_PROVIDERS: Record<
   rogers: { key: "rogers", name: "Rogers Business", accent: "#DA291C", accentSoft: "#fdeceb", href: "/telecom/rogers", tagline: "Business Internet, Mobility" },
 };
 
-export type TelecomProvinceStatus = "initial" | "planned" | "standby" | "excluded";
+export type TelecomProvinceStatus = "active" | "initial" | "planned" | "standby" | "excluded";
 
-// Launch focus. Ontario is the initial campaign; Alberta and British Columbia
-// are planned next; Quebec pricing is loaded but on standby until an admin activates it. Status only - eligibility
+// Ontario, Alberta and British Columbia are active for quoting; Quebec pricing
+// is loaded but on standby until an admin activates it. Status only - eligibility
 // rules per package come from the catalogue in Phase 3.
 export const TELECOM_PROVINCES: { code: string; name: string; status: TelecomProvinceStatus }[] = [
-  { code: "ON", name: "Ontario", status: "initial" },
-  { code: "AB", name: "Alberta", status: "planned" },
-  { code: "BC", name: "British Columbia", status: "planned" },
+  { code: "ON", name: "Ontario", status: "active" },
+  { code: "AB", name: "Alberta", status: "active" },
+  { code: "BC", name: "British Columbia", status: "active" },
   { code: "QC", name: "Quebec", status: "standby" },
 ];
 

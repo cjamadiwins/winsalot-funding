@@ -77,12 +77,7 @@ function Provider({ p }: { p: QuoteDocProvider }) {
       <View style={s.total}><Text>Monthly total (incl. tax)</Text><Text>{p.monthlyTotal}</Text></View>
       <Text style={s.small}>{p.term}</Text>
       {p.credits.map((c) => <Text key={c.text} style={s.small}>{c.text}</Text>)}
-      {(p.promotions ?? []).map((n) => (
-        <View key={n.id} style={[s.promo, { borderColor: p.accent, backgroundColor: "#ffffff" }]}>
-          <Text style={{ fontSize: 10, fontWeight: 700, color: p.accent }}>{n.headline}</Text>
-          <Text style={s.small}>{n.detail}</Text>
-        </View>
-      ))}
+      {(p.promotions ?? []).map((n) => <Text key={n.id} style={s.small}>{n.detail}</Text>)}
       {p.savingsText ? <Text style={s.small}>{p.savingsText}</Text> : null}
       {p.notes.map((n) => <Text key={n} style={s.small}>Note: {n}</Text>)}
     </View>

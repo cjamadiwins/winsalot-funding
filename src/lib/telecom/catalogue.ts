@@ -185,7 +185,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       name: "Rogers Business Internet 1.5 Gbps (Bell FTTB area)",
       monthlyCents: 8000,
       provinces: ["ON"],
-      provincesConfirmed: false,
+      provincesConfirmed: true,
       termMonths: null,
       termConfirmed: false,
       signupCreditCents: null,
@@ -196,7 +196,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       active: true,
       speedMbps: 1500,
       area: "fttb",
-      notes: "Provincial availability, term and credits to be confirmed.",
+      notes: "Contract term to be confirmed. The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
     },
     {
       id: "rogers-1500-nonfttb",
@@ -205,7 +205,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       name: "Rogers Business Internet 1.5 Gbps (Bell non-FTTB area)",
       monthlyCents: 9000,
       provinces: ["ON"],
-      provincesConfirmed: false,
+      provincesConfirmed: true,
       termMonths: null,
       termConfirmed: false,
       signupCreditCents: null,
@@ -216,7 +216,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       active: true,
       speedMbps: 1500,
       area: "non_fttb",
-      notes: "Provincial availability, term and credits to be confirmed.",
+      notes: "Contract term to be confirmed. The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
     },
     {
       id: "rogers-mobile-40",
@@ -289,11 +289,14 @@ export const MOCK_CATALOGUE: Catalogue = {
       note: "The list of eligible Rogers cellphone plans is to be confirmed.",
     },
   ],
-  // Statutory rates, seeded for development ONLY and marked unconfirmed until
-  // an admin verifies them.
+  // Statutory rates. Ontario (HST 13%) and Alberta (GST 5%, no provincial sales
+  // tax) are verified. British Columbia (GST 5% + PST 7%) stays UNCONFIRMED
+  // until it is verified that PST applies to these services, and Quebec stays
+  // unconfirmed (standby). A province whose rates are unconfirmed can only be
+  // previewed, never issued.
   taxRates: [
-    { province: "ON", components: [{ name: "HST", rateBps: 1300 }], confirmed: false },
-    { province: "AB", components: [{ name: "GST", rateBps: 500 }], confirmed: false },
+    { province: "ON", components: [{ name: "HST", rateBps: 1300 }], confirmed: true },
+    { province: "AB", components: [{ name: "GST", rateBps: 500 }], confirmed: true },
     {
       province: "BC",
       components: [
@@ -313,7 +316,9 @@ export const MOCK_CATALOGUE: Catalogue = {
       confirmed: false,
     },
   ],
-  settings: { priceTaxTreatment: "exclusive", priceTaxTreatmentConfirmed: false, standbyProvinces: ["QC"] },
+  // Prices are before tax (the Winsalot quotation template states "Monthly cost
+  // before tax", confirmed by the account owner 2026-12-17).
+  settings: { priceTaxTreatment: "exclusive", priceTaxTreatmentConfirmed: true, standbyProvinces: ["QC"] },
 };
 
 export function isProvinceOnStandby(cat: Catalogue, province: ProvinceCode): boolean {
@@ -337,8 +342,19 @@ export function formatCents(cents: number): string {
   return `${sign}$${Math.floor(abs / 100).toLocaleString("en-CA")}.${String(abs % 100).padStart(2, "0")}`;
 }
 
+// Rogers plans are shown and quoted ONLY once their pricing and provincial
+// availability are confirmed.
+export function isOffered(item: CatalogueItem): boolean {
+  return item.provider !== "rogers" || item.provincesConfirmed;
+}
+
 export function itemsFor(cat: Catalogue, provider: ProviderKey, kind: ProductKind, province: ProvinceCode, asOf: string): CatalogueItem[] {
   return cat.items.filter(
-    (i) => i.active && i.provider === provider && i.kind === kind && i.provinces.includes(province) && (!i.promoExpires || i.promoExpires >= asOf)
+    (i) => i.active && isOffered(i) && i.provider === provider && i.kind === kind && i.provinces.includes(province) && (!i.promoExpires || i.promoExpires >= asOf)
   );
+}
+
+// Whether a provider has anything quotable in a province.
+export function providerAvailableIn(cat: Catalogue, provider: ProviderKey, province: ProvinceCode, asOf: string): boolean {
+  return (["internet", "mobility", "landline"] as ProductKind[]).some((k) => itemsFor(cat, provider, k, province, asOf).length > 0);
 }

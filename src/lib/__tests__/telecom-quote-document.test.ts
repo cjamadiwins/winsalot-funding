@@ -32,7 +32,8 @@ describe("quote document", () => {
     expect(d.dealerNotice).toMatch(/not presented as a directly authorized/);
   });
   it("is a preview (and not emailable) until taxes are confirmed", () => {
-    const d = doc(MOCK_CATALOGUE);
+    // British Columbia's rates are still unconfirmed in the catalogue.
+    const d = buildQuoteDocument({ ref: "X", issuedOn: "2026-12-16", validityDays: null, customer, catalogue: MOCK_CATALOGUE, input: { province: "BC", mode: "bell", asOf: "2026-12-16", selections: { bell: { internetId: "bell-abbc-1500" } } } });
     expect(d.isPreview).toBe(true);
     expect(canEmailQuote(d).ok).toBe(false);
   });

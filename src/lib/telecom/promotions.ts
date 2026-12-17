@@ -1,8 +1,7 @@
 // Provider promotions (pure). A promotion is INFORMATIONAL on a quote: it
 // never changes the monthly totals, taxes or savings. The Rogers CA$600
-// promotion is a one-time BILL CREDIT that Rogers applies to the customer's
-// Rogers bill once eligibility is confirmed - it is not cash back and not a
-// monthly discount, and the wording below never says otherwise.
+// promotion is a one-time BILL CREDIT on the customer's Rogers account - it is
+// never described as cash back or a monthly discount.
 //
 // Eligibility, plans, provinces and dates are admin-editable (database table
 // `telecom_promotions`); the defaults here are used only until that table is
@@ -48,7 +47,8 @@ export type PromotionNotice = {
   provider: ProviderKey;
   name: string;
   amount: string; // e.g. CA$600.00
-  headline: string;
+  headline: string; // e.g. CA$600.00 bill credit
+  // The one customer-facing sentence, shown on the quotation PDF and in the email.
   detail: string;
   confirmed: boolean;
 };
@@ -80,23 +80,26 @@ export function applicablePromotions(
     if (p.provinces.length && !p.provinces.includes(args.province)) return false;
     if (p.startsOn && args.asOf < p.startsOn) return false;
     if (p.expiresOn && args.asOf > p.expiresOn) return false;
-    if (p.planIds.length && (!args.internetId || !p.planIds.includes(args.internetId))) return false;
+    // The credit belongs to a provider INTERNET plan, so a quote qualifies only when one is selected.
+    if (!args.internetId) return false;
+    if (p.planIds.length && !p.planIds.includes(args.internetId)) return false;
     return true;
   });
 }
 
+// Customer wording. A qualifying quote simply states the credit; the month it
+// lands is deliberately NOT stated (not confirmed by the partner), and the
+// general quotation disclaimer carries the eligibility / final-approval caveat.
 export function promotionNotice(p: Promotion): PromotionNotice {
   const amount = cad(p.amountCents);
-  const expiry = p.expiresOn ? ` Offer ends ${p.expiresOn}.` : "";
+  const providerName = p.provider === "rogers" ? "Rogers" : "Bell";
   return {
     id: p.id,
     provider: p.provider,
     name: p.name,
     amount,
-    headline: `${amount} bill credit from Rogers`,
-    detail: p.eligibilityConfirmed
-      ? `One-time ${amount} credit applied by Rogers to your Rogers bill once eligibility is confirmed. It is a bill credit - not cash back and not a monthly discount - and does not reduce the monthly prices shown.${expiry} ${p.eligibility}`.trim()
-      : `Rogers may offer a one-time ${amount} bill credit, applied to your Rogers bill only if Rogers confirms you are eligible. It is not cash back and not a monthly discount, and does not reduce the monthly prices shown. Eligibility is not yet confirmed for this quotation.${expiry}`,
+    headline: `${amount} bill credit`,
+    detail: `${amount} bill credit applied to your ${providerName} account.`,
     confirmed: p.eligibilityConfirmed,
   };
 }
