@@ -29,6 +29,8 @@ import {
   Link2,
 } from "lucide-react";
 import { signOutLeadgenAction, markNotificationReadAction, markAllNotificationsReadAction, clearAllNotificationsAction } from "./actions";
+import { isTelecomEnabled } from "@/lib/telecom/config";
+import { buildTelecomNavGroup } from "@/components/telecom/telecom-nav";
 import { getUserTimeZonePreferences, saveUserTimeZonePreferences, resetUserTimeZonePreferences } from "@/lib/user-time-zone-preferences";
 
 const NAV_ITEMS: CrmNavItem[] = [
@@ -84,6 +86,9 @@ export default async function LeadgenAdminLayout({ children }: { children: React
     if (item.href === "/leadgen/admin/conversions") return { ...item, badgeCount: pendingConversionCount ?? 0 };
     return item;
   });
+  // Business Telecom group: static data, no query, and absent entirely
+  // unless TELECOM_ENABLED=true.
+  if (isTelecomEnabled()) navItems.push(buildTelecomNavGroup(true));
 
   const timeZonePreferences = await getUserTimeZonePreferences();
 

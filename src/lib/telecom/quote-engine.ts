@@ -1,0 +1,211 @@
+import {
+  formatCents,
+  type Catalogue,
+  type CatalogueItem,
+  type ProviderKey,
+  type ProvinceCode,
+} from "./catalogue";
+
+// Pure quote calculator. No I/O, no clock, no randomness: the same inputs
+// always give the same quote. All money is integer cents (CAD).
+//
+// Hard rules enforced here:
+//  - Only items that serve the chosen province, are active and are not past
+//    their promotion expiry can be quoted.
+//  - Unconfirmed credits, terms, tax rates and eligibility lists are never
+//    silently applied: credits are withheld, the rest is surfaced as a warning.
+//  - Every quote is "subject to service availability, eligibility and final
+//    provider approval" (QUOTE_DISCLAIMER).
+
+export const QUOTE_DISCLAIMER =
+  "All quotations are subject to service availability, eligibility and final provider approval. Pricing, terms and promotions may change without notice.";
+
+export type QuoteMode = "bell" | "rogers" | "compare";
+
+export type ProviderSelection = {
+  internetId?: string | null;
+  mobileLines?: { planId: string; qty: number }[];
+  landlineQty?: number;
+};
+
+export type QuoteInput = {
+  province: ProvinceCode;
+  mode: QuoteMode;
+  selections: Partial<Record<ProviderKey, ProviderSelection>>;
+  // What the customer pays today, as printed on their bill (tax included).
+  currentMonthlyBillCents?: number | null;
+  // yyyy-mm-dd; passed in so the engine stays pure.
+  asOf: string;
+};
+
+export type QuoteLine = {
+  itemId: string;
+  label: string;
+  kind: CatalogueItem["kind"];
+  qty: number;
+  unitCents: number;
+  totalCents: number;
+};
+
+export type QuoteCredit = { label: string; cents: number; month: number | null; applied: boolean; reason?: string };
+
+export type ProviderQuote = {
+  provider: ProviderKey;
+  lines: QuoteLine[];
+  discounts: { label: string; cents: number }[];
+  subtotalCents: number; // after discounts, before tax
+  taxes: { name: string; cents: number }[];
+  taxCents: number;
+  monthlyTotalCents: number; // tax included
+  credits: QuoteCredit[];
+  appliedCreditsCents: number;
+  // Positive = customer saves per month vs their current bill.
+  monthlySavingsCents: number | null;
+  termMonths: number | null;
+  warnings: string[];
+  errors: string[];
+};
+
+export type QuoteResult = {
+  province: ProvinceCode;
+  quotes: ProviderQuote[];
+  // compare mode: the provider with the lower monthly total, if both valid.
+  cheaper: ProviderKey | "tie" | null;
+  disclaimer: string;
+  // false until the province is open AND its tax rates and the price tax
+  // treatment are admin-confirmed, and every quote is error-free. A quote that
+  // is not issuable may be previewed but must not be sent to a customer.
+  issuable: boolean;
+  notice?: string;
+};
+
+function pct(cents: number, rateBps: number): number {
+  return Math.round((cents * rateBps) / 10000);
+}
+
+function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue): ProviderQuote {
+  const sel = input.selections[provider] ?? {};
+  const q: ProviderQuote = {
+    provider, lines: [], discounts: [], subtotalCents: 0, taxes: [], taxCents: 0, monthlyTotalCents: 0,
+    credits: [], appliedCreditsCents: 0, monthlySavingsCents: null, termMonths: null, warnings: [], errors: [],
+  };
+  const byId = new Map(cat.items.map((i) => [i.id, i]));
+
+  function addLine(id: string, qty: number) {
+    const item = byId.get(id);
+    if (!item || item.provider !== provider) { q.errors.push(`Unknown ${provider} item "${id}".`); return null; }
+    if (!Number.isInteger(qty) || qty < 1) { q.errors.push(`${item.name}: quantity must be a whole number of at least 1.`); return null; }
+    if (!item.active) { q.errors.push(`${item.name} is not currently offered.`); return null; }
+    if (item.promoExpires && item.promoExpires < input.asOf) { q.errors.push(`${item.name}: promotion expired ${item.promoExpires}.`); return null; }
+    if (!item.provinces.includes(input.province)) { q.errors.push(`${item.name} is not available in ${input.province}.`); return null; }
+    if (!item.provincesConfirmed) q.warnings.push(`${item.name}: provincial availability is not yet confirmed.`);
+    q.lines.push({ itemId: item.id, label: item.name, kind: item.kind, qty, unitCents: item.monthlyCents, totalCents: item.monthlyCents * qty });
+    if (item.installFeeCents != null) q.warnings.push(`${item.name}: installation fee ${formatCents(item.installFeeCents)} is not included in the monthly price.`);
+    return item;
+  }
+
+  const added: { item: CatalogueItem; qty: number }[] = [];
+  if (sel.internetId) { const it = addLine(sel.internetId, 1); if (it) added.push({ item: it, qty: 1 }); }
+  for (const m of sel.mobileLines ?? []) { if (m.qty === 0) continue; const it = addLine(m.planId, m.qty); if (it) added.push({ item: it, qty: m.qty }); }
+  if (sel.landlineQty && sel.landlineQty > 0) {
+    const landline = cat.items.find((i) => i.provider === provider && i.kind === "landline" && i.active);
+    if (!landline) q.errors.push(`${provider} landline is not offered.`);
+    else { const it = addLine(landline.id, sel.landlineQty); if (it) added.push({ item: it, qty: sel.landlineQty }); }
+  }
+  if (q.lines.length === 0 && q.errors.length === 0) q.errors.push("Nothing selected.");
+
+  // Bundle discounts (only confirmed rules).
+  for (const rule of cat.bundleRules.filter((r) => r.provider === provider)) {
+    if (!rule.confirmed) { q.warnings.push(`${rule.label}: not confirmed, not applied.`); continue; }
+    const hasRequired = added.some((a) => a.item.kind === rule.requiresKind && (rule.eligiblePlanIds === null || rule.eligiblePlanIds.includes(a.item.id)));
+    if (!hasRequired) continue;
+    const targets = added.filter((a) => a.item.kind === rule.appliesToKind);
+    for (const t of targets) {
+      const cents = Math.min(rule.discountCents * t.qty, t.item.monthlyCents * t.qty);
+      q.discounts.push({ label: rule.label, cents });
+    }
+    if (targets.length > 0 && rule.note) q.warnings.push(rule.note);
+  }
+
+  const gross = q.lines.reduce((s, l) => s + l.totalCents, 0);
+  const disc = q.discounts.reduce((s, d) => s + d.cents, 0);
+  q.subtotalCents = gross - disc;
+
+  // Tax
+  const rate = cat.taxRates.find((t) => t.province === input.province);
+  if (!rate) q.errors.push(`No tax rate configured for ${input.province}.`);
+  else {
+    if (!rate.confirmed) q.warnings.push(`${input.province} tax rates are not yet confirmed by an administrator.`);
+    if (cat.settings.priceTaxTreatment === "inclusive") q.warnings.push("Prices are treated as tax-inclusive; no tax added.");
+    else {
+      for (const c of rate.components) q.taxes.push({ name: c.name, cents: pct(q.subtotalCents, c.rateBps) });
+      q.taxCents = q.taxes.reduce((s, t) => s + t.cents, 0);
+    }
+  }
+  if (!cat.settings.priceTaxTreatmentConfirmed) q.warnings.push("Whether the supplied prices include tax is not confirmed; treated as before tax.");
+  q.monthlyTotalCents = q.subtotalCents + q.taxCents;
+
+  // Credits: only when confirmed.
+  for (const a of added) {
+    const it = a.item;
+    if (it.signupCreditCents == null) continue;
+    if (!it.creditConfirmed) { q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents, month: it.creditMonth, applied: false, reason: "Not confirmed" }); continue; }
+    q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents * a.qty, month: it.creditMonth, applied: true });
+  }
+  for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit and contract conditions to be confirmed.`);
+  q.appliedCreditsCents = q.credits.filter((c) => c.applied).reduce((s, c) => s + c.cents, 0);
+
+  // Term: only report when every line's term is confirmed and they agree.
+  const terms = added.filter((a) => a.item.termConfirmed && a.item.termMonths != null).map((a) => a.item.termMonths as number);
+  const unconfirmedTerm = added.some((a) => !a.item.termConfirmed);
+  if (unconfirmedTerm) q.warnings.push("Contract term is not confirmed for every selected item.");
+  if (terms.length > 0 && !unconfirmedTerm && new Set(terms).size === 1) q.termMonths = terms[0];
+
+  if (input.currentMonthlyBillCents != null && q.errors.length === 0) q.monthlySavingsCents = input.currentMonthlyBillCents - q.monthlyTotalCents;
+
+  q.warnings = [...new Set(q.warnings)];
+  return q;
+}
+
+export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
+  if (!["ON", "AB", "BC", "QC"].includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
+    return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `${input.province} is not open for quoting.` };
+  }
+  const providers: ProviderKey[] = input.mode === "compare" ? ["bell", "rogers"] : [input.mode];
+  const quotes = providers.map((p) => quoteProvider(p, input, cat));
+  let cheaper: QuoteResult["cheaper"] = null;
+  if (quotes.length === 2 && quotes.every((q) => q.errors.length === 0)) {
+    const [b, r] = quotes;
+    cheaper = b.monthlyTotalCents === r.monthlyTotalCents ? "tie" : b.monthlyTotalCents < r.monthlyTotalCents ? "bell" : "rogers";
+  }
+  const taxConfirmed = cat.taxRates.some((t) => t.province === input.province && t.confirmed) && cat.settings.priceTaxTreatmentConfirmed;
+  const issuable = taxConfirmed && quotes.every((q) => q.errors.length === 0 && q.lines.length > 0);
+  return {
+    province: input.province, quotes, cheaper, disclaimer: QUOTE_DISCLAIMER, issuable,
+    notice: taxConfirmed ? undefined : "Taxes for this province must be confirmed by an administrator before a quote can be issued to a customer.",
+  };
+}
+
+// Human-facing reference, e.g. WQ-2026-000123. The numeric part comes from a
+// database sequence once Phase 4 is approved; the format lives here so it is
+// tested and stable.
+export function formatQuoteRef(year: number, seq: number): string {
+  if (!Number.isInteger(seq) || seq < 1) throw new Error("Quote sequence must be a positive integer.");
+  return `WQ-${year}-${String(seq).padStart(6, "0")}`;
+}
+
+export function parseQuoteRef(ref: string): { year: number; seq: number } | null {
+  const m = /^WQ-(\d{4})-(\d{6,})$/.exec(ref.trim());
+  return m ? { year: Number(m[1]), seq: Number(m[2]) } : null;
+}
+
+export const QUOTE_STATUSES = ["draft", "sent", "delivered", "opened", "accepted", "declined", "expired"] as const;
+export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
+
+// Email-tracking driven states only move forward (opened never goes back to
+// sent when a late webhook arrives); accepted/declined/expired are final.
+const QUOTE_RANK: Record<QuoteStatus, number> = { draft: 0, sent: 1, delivered: 2, opened: 3, accepted: 4, declined: 4, expired: 4 };
+export function nextQuoteStatus(current: QuoteStatus, incoming: QuoteStatus): QuoteStatus {
+  if (QUOTE_RANK[current] === 4) return current;
+  return QUOTE_RANK[incoming] > QUOTE_RANK[current] ? incoming : current;
+}

@@ -1,0 +1,258 @@
+"use client";
+
+import { useState } from "react";
+import ProviderLogo from "./ProviderLogo";
+import { formatCents, itemsFor, MOCK_CATALOGUE, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import { buildQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
+import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
+import { saveQuoteAction } from "@/app/telecom/actions";
+import { applicablePromotions, promotionNotice, type Promotion } from "@/lib/telecom/promotions";
+import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteCustomer } from "@/lib/telecom/quote-document";
+
+const TODAY = new Date().toISOString().slice(0, 10);
+const PROVINCES: ProvinceCode[] = quotableProvinces(MOCK_CATALOGUE);
+
+export type QuoteLeadPrefill = { id: string; province: ProvinceCode | null; customer: QuoteCustomer };
+
+export default function QuoteBuilder({ initialMode = "compare", promotions = [], lead = null }: { initialMode?: QuoteMode; promotions?: Promotion[]; lead?: QuoteLeadPrefill | null }) {
+  const [province, setProvince] = useState<ProvinceCode>(lead?.province && PROVINCES.includes(lead.province) ? lead.province : "ON");
+  const [showPreview, setShowPreview] = useState(false);
+  const [mode, setMode] = useState<QuoteMode>(initialMode);
+  const [sel, setSel] = useState<Record<ProviderKey, ProviderSelection>>({
+    bell: { internetId: null, mobileLines: [], landlineQty: 0 },
+    rogers: { internetId: null, mobileLines: [], landlineQty: 0 },
+  });
+  const [bill, setBill] = useState("");
+  const [customer, setCustomer] = useState<QuoteCustomer>(lead?.customer ?? { businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
+  const [busy, setBusy] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save(emailToCustomer: boolean) {
+    if (emailToCustomer && !window.confirm("Email this quotation (with PDF) to the customer now?")) return;
+    setBusy(true);
+    setSaveMsg(null);
+    try {
+      const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
+      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? null, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
+      setSaveMsg(res.ok ? { ok: true, text: res.emailed ? `Quotation ${res.ref} emailed to the customer.` : `Quotation ${res.ref} saved.` } : { ok: false, text: res.error });
+    } catch {
+      setSaveMsg({ ok: false, text: "The quotation could not be saved." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadPdf() {
+    setBusy(true);
+    setPdfError(null);
+    try {
+      const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
+      const res = await fetch("/telecom/quotes/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ province, mode, selections: sel, customer, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }),
+      });
+      if (!res.ok) throw new Error("The PDF could not be created.");
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "winsalot-quotation.pdf";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setPdfError(e instanceof Error ? e.message : "The PDF could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const providers: ProviderKey[] = mode === "compare" ? ["bell", "rogers"] : [mode];
+  const update = (p: ProviderKey, patch: Partial<ProviderSelection>) => setSel((s) => ({ ...s, [p]: { ...s[p], ...patch } }));
+
+  const result = (() => {
+    const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
+    return buildQuote(
+      { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY },
+      MOCK_CATALOGUE,
+    );
+  })();
+
+  // On-screen preview: the SAME pure builders the server uses for the PDF and the
+  // email, so what the agent reads here is what the customer receives. The
+  // server recomputes everything again when saving or sending.
+  const preview = (() => {
+    if (!showPreview) return null;
+    const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
+    const doc = buildQuoteDocument({
+      ref: "PREVIEW", issuedOn: TODAY, validityDays: null, customer,
+      input: { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY },
+      catalogue: MOCK_CATALOGUE, promotions,
+    });
+    const gate = canEmailQuote(doc);
+    const text = buildQuoteEmailText(doc, "Your Winsalot agent", { unsubscribeUrl: `${window.location.origin}/unsubscribe/<added-when-sent>` });
+    const html = buildQuoteEmailHtml(doc, "Your Winsalot agent", { siteUrl: window.location.origin });
+    return { doc, gate, text, html };
+  })();
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end gap-4 rounded-xl border bg-white p-4">
+        <label className="text-sm">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">Province</span>
+          <select value={province} onChange={(e) => setProvince(e.target.value as ProvinceCode)} className="rounded-md border px-2 py-1.5">
+            {PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </label>
+        <div className="text-sm">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">Quote for</span>
+          <div className="inline-flex overflow-hidden rounded-md border">
+            {(["bell", "rogers", "compare"] as const).map((m) => (
+              <button key={m} type="button" onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
+                {m === "compare" ? "Side by side" : m === "bell" ? "Bell only" : "Rogers only"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="text-sm">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">Current monthly bill (CAD, tax incl.)</span>
+          <input value={bill} onChange={(e) => setBill(e.target.value)} inputMode="decimal" placeholder="optional" className="w-40 rounded-md border px-2 py-1.5" />
+        </label>
+      </div>
+
+      <div className={`grid gap-5 ${providers.length === 2 ? "lg:grid-cols-2" : ""}`}>
+        {providers.map((p) => {
+          const internet = itemsFor(MOCK_CATALOGUE, p, "internet", province, TODAY);
+          const mobile = itemsFor(MOCK_CATALOGUE, p, "mobility", province, TODAY);
+          const landline = itemsFor(MOCK_CATALOGUE, p, "landline", province, TODAY);
+          const quote = result.quotes.find((q) => q.provider === p);
+          const accent = TELECOM_PROVIDERS[p].accent;
+          return (
+            <section key={p} className="rounded-xl border bg-white" style={{ borderColor: accent }}>
+              <div className="px-4 py-3" style={{ backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
+                <ProviderLogo provider={p} showName />
+              </div>
+              <div className="space-y-3 p-4 text-sm">
+                {internet.length > 0 && (
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-semibold text-slate-600">Internet</span>
+                    <select value={sel[p].internetId ?? ""} onChange={(e) => update(p, { internetId: e.target.value || null })} className="w-full rounded-md border px-2 py-1.5">
+                      <option value="">None</option>
+                      {internet.map((i) => <option key={i.id} value={i.id}>{i.name} - {formatCents(i.monthlyCents)}</option>)}
+                    </select>
+                  </label>
+                )}
+                {mobile.length > 0 && (
+                  <div>
+                    <span className="mb-1 block text-xs font-semibold text-slate-600">Mobile lines</span>
+                    {mobile.map((m) => {
+                      const qty = sel[p].mobileLines?.find((l) => l.planId === m.id)?.qty ?? 0;
+                      return (
+                        <div key={m.id} className="mb-1 flex items-center justify-between gap-2">
+                          <span>{m.name} - {formatCents(m.monthlyCents)}</span>
+                          <input type="number" min={0} max={50} value={qty} aria-label={`${m.name} lines`} className="w-16 rounded-md border px-2 py-1"
+                            onChange={(e) => {
+                              const n = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+                              const rest = (sel[p].mobileLines ?? []).filter((l) => l.planId !== m.id);
+                              update(p, { mobileLines: n ? [...rest, { planId: m.id, qty: n }] : rest });
+                            }} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {landline.length > 0 && (
+                  <label className="flex items-center justify-between gap-2">
+                    <span>Landline - {formatCents(landline[0].monthlyCents)}</span>
+                    <input type="number" min={0} max={50} value={sel[p].landlineQty ?? 0} aria-label="Landline lines" className="w-16 rounded-md border px-2 py-1"
+                      onChange={(e) => update(p, { landlineQty: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })} />
+                  </label>
+                )}
+
+                {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetId, asOf: TODAY }).map(promotionNotice).map((n) => (
+                  <div key={n.id} className="rounded-md border p-2 text-xs" style={{ borderColor: accent, backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
+                    <div className="font-semibold" style={{ color: accent }}>{n.headline}</div>
+                    <div className="text-slate-700">{n.detail}</div>
+                  </div>
+                ))}
+
+                {quote && (
+                  <div className="border-t pt-3">
+                    {quote.lines.map((l) => (
+                      <div key={l.itemId} className="flex justify-between"><span>{l.label} × {l.qty}</span><span className="tabular-nums">{formatCents(l.totalCents)}</span></div>
+                    ))}
+                    {quote.discounts.map((d) => (
+                      <div key={d.label} className="flex justify-between text-green-700"><span>{d.label}</span><span className="tabular-nums">-{formatCents(Math.abs(d.cents))}</span></div>
+                    ))}
+                    {quote.lines.length > 0 && (
+                      <>
+                        <div className="flex justify-between text-slate-600"><span>Tax</span><span className="tabular-nums">{formatCents(quote.taxCents)}</span></div>
+                        <div className="mt-1 flex justify-between text-base font-bold"><span>Monthly total</span><span className="tabular-nums">{formatCents(quote.monthlyTotalCents)}</span></div>
+                        {quote.monthlySavingsCents != null && (
+                          <div className="text-xs text-slate-600">{quote.monthlySavingsCents >= 0 ? "Saves" : "Costs"} {formatCents(Math.abs(quote.monthlySavingsCents))}/mo vs current bill</div>
+                        )}
+                      </>
+                    )}
+                    {quote.credits.map((c) => (
+                      <div key={c.label} className="text-xs text-slate-600">{c.applied ? "Credit" : "Credit not applied"}: {c.label} {formatCents(c.cents)}{c.reason ? ` (${c.reason})` : ""}</div>
+                    ))}
+                    {[...quote.errors, ...quote.warnings].map((w) => <p key={w} className="mt-1 text-xs text-amber-800">{w}</p>)}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {result.cheaper && result.cheaper !== "tie" && <p className="text-sm font-medium">Lower monthly total: {TELECOM_PROVIDERS[result.cheaper].name}</p>}
+      <section className="rounded-xl border bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-slate-800">Customer details</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {([
+            ["businessName", "Business name"], ["contactName", "Contact name"], ["email", "Email"],
+            ["phone", "Phone"], ["serviceAddress", "Service address"], ["city", "City"],
+          ] as const).map(([k, label]) => (
+            <label key={k} className="text-sm">
+              <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
+              <input value={customer[k]} onChange={(e) => setCustomer((c) => ({ ...c, [k]: e.target.value }))} className="w-full rounded-md border px-2 py-1.5" />
+            </label>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={downloadPdf} disabled={busy} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+            {busy ? "Preparing PDF..." : result.issuable ? "Download PDF" : "Download preview PDF"}
+          </button>
+          <button type="button" onClick={() => save(false)} disabled={busy || !result.issuable} title={result.issuable ? undefined : "Only a complete, confirmed quotation can be saved"} className="rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-50">
+            Save quotation
+          </button>
+          <button type="button" onClick={() => setShowPreview((v) => !v)} className="rounded-md border border-slate-900 px-3 py-1.5 text-sm font-medium">
+            {showPreview ? "Hide preview" : "Preview quote & email"}
+          </button>
+          <span className="text-xs text-slate-500">Emailed quotes are tracked (sent, delivered, opened) with follow-ups at 2, 5 and 10 days.</span>
+        </div>
+        {pdfError && <p className="mt-2 text-xs text-red-700">{pdfError}</p>}
+        {saveMsg && <p className={`mt-2 text-xs ${saveMsg.ok ? "text-green-700" : "text-red-700"}`} role="status">{saveMsg.text}</p>}
+      </section>
+      {preview && (
+        <section className="rounded-xl border bg-white p-4" aria-label="Quote and email preview">
+          <h2 className="mb-1 text-sm font-semibold text-slate-800">Email preview</h2>
+          <p className="mb-2 text-xs text-slate-600">To: {customer.email || "(no email yet)"} · Subject: {preview.text.subject} · PDF attached</p>
+          <iframe title="Customer email preview" sandbox="" srcDoc={preview.html} className="h-[28rem] w-full rounded-md border" />
+          {!preview.gate.ok && (
+            <ul className="mt-2 list-disc pl-5 text-xs text-amber-800">{preview.gate.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => save(true)} disabled={busy || !preview.gate.ok} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+              Save &amp; email to customer
+            </button>
+            <span className="text-xs text-slate-500">Customers who unsubscribed or are on the do-not-contact list are blocked automatically. An unsubscribe link is added when sent.</span>
+          </div>
+        </section>
+      )}
+      {result.notice && <p className="text-xs font-medium text-amber-800">{result.notice}</p>}
+      {!result.issuable && <p className="text-xs text-amber-800">Preview only - this quote cannot be issued to a customer yet.</p>}
+      <p className="text-xs text-slate-500">{result.disclaimer}</p>
+    </div>
+  );
+}

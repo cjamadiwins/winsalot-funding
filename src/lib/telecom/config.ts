@@ -1,0 +1,108 @@
+// Business Telecom workspace: static, non-commercial configuration only.
+// Prices, taxes, terms, credits and commissions are NOT here - those live in
+// admin-editable database tables (Phase 3+) and are never hardcoded.
+// Deliberately imports nothing from other CRM libs so telecom can never be
+// coupled to (or break) existing lead-generation code.
+
+// Kill switch. Telecom routes, nav and access checks are completely inert
+// unless this is explicitly "true" in the environment, so merging this code
+// changes nothing in any environment that has not opted in.
+export function isTelecomEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.TELECOM_ENABLED === "true";
+}
+
+export const TELECOM_BASE_PATH = "/telecom";
+
+export type TelecomProviderKey = "bell" | "rogers";
+
+// Brand accents only. No logo is bundled until Winsalot supplies approved
+// artwork and confirms brand-usage permission; until then providers render
+// as neutral text wordmarks in these accent colours.
+export const TELECOM_PROVIDERS: Record<
+  TelecomProviderKey,
+  { key: TelecomProviderKey; name: string; accent: string; accentSoft: string; href: string; tagline: string }
+> = {
+  bell: { key: "bell", name: "Bell Business", accent: "#00549A", accentSoft: "#e6f0f9", href: "/telecom/bell", tagline: "Business Internet, Landline" },
+  rogers: { key: "rogers", name: "Rogers Business", accent: "#DA291C", accentSoft: "#fdeceb", href: "/telecom/rogers", tagline: "Business Internet, Mobility" },
+};
+
+export type TelecomProvinceStatus = "initial" | "planned" | "standby" | "excluded";
+
+// Launch focus. Ontario is the initial campaign; Alberta and British Columbia
+// are planned next; Quebec pricing is loaded but on standby until an admin activates it. Status only - eligibility
+// rules per package come from the catalogue in Phase 3.
+export const TELECOM_PROVINCES: { code: string; name: string; status: TelecomProvinceStatus }[] = [
+  { code: "ON", name: "Ontario", status: "initial" },
+  { code: "AB", name: "Alberta", status: "planned" },
+  { code: "BC", name: "British Columbia", status: "planned" },
+  { code: "QC", name: "Quebec", status: "standby" },
+];
+
+export const TELECOM_INITIAL_PROVINCE_CODE = "ON";
+
+export function isTelecomProvinceServiceable(code: string | null | undefined): boolean {
+  const p = TELECOM_PROVINCES.find((x) => x.code === (code ?? "").trim().toUpperCase());
+  return !!p && p.status !== "excluded" && p.status !== "standby";
+}
+
+// Campaign category + ownership (data defaults used when telecom campaigns are
+// created in Phase 2).
+export const TELECOM_CAMPAIGN_CATEGORY = "Business Telecom";
+export const TELECOM_CAMPAIGN_OWNER = "Winsalot Corp.";
+export const TELECOM_PARTNER_NAME = "Harsimran Singh";
+export const TELECOM_PARTNER_TITLE = "Mr.";
+export const TELECOM_PARTNER_COMPANY = "Sarsh Solutions";
+
+// Required on every customer-facing telecom artefact.
+export const TELECOM_NOT_DEALER_NOTICE =
+  "Winsalot Corp. is not presented as a directly authorized Bell or Rogers dealer. Services are arranged through our partner and are subject to service availability, eligibility and final provider approval.";
+
+// Branding printed on every customer-facing quotation and email. This is
+// descriptive wording only; it is never combined with a claim that Winsalot
+// is an authorized dealer (TELECOM_NOT_DEALER_NOTICE stays on every artefact).
+export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions", "Bell and Rogers Sales Partner"] as const;
+
+export type TelecomNavLink = { label: string; href: string };
+
+export const TELECOM_NAV_LINKS: TelecomNavLink[] = [
+  { label: "Telecom Overview", href: "/telecom" },
+  { label: "Bell Business", href: "/telecom/bell" },
+  { label: "Rogers Business", href: "/telecom/rogers" },
+  { label: "Telecom Call Lists", href: "/telecom/call-lists" },
+  { label: "Pricing Catalogue", href: "/telecom/pricing" },
+  { label: "Customer Quotations", href: "/telecom/quotes" },
+  { label: "Partner Submissions", href: "/telecom/submissions" },
+  { label: "Sales & Commissions", href: "/telecom/sales" },
+];
+
+// Extra links shown to Lead Gen ADMINS only. These pages hold Winsalot Corp.'s
+// partner commission rates and earnings, which agents and clients never see.
+export const TELECOM_ADMIN_NAV_LINKS: TelecomNavLink[] = [
+  { label: "Commission Dashboard", href: "/telecom/commissions" },
+  { label: "Promotions", href: "/telecom/promotions" },
+  { label: "Partner Settings", href: "/telecom/settings" },
+];
+
+// Official provider artwork. Left null until Winsalot supplies approved Bell
+// and Rogers files AND confirms brand-usage permission; then drop the files
+// in public/telecom-logos/ and set the paths here. While null, every logo
+// slot renders a neutral text wordmark in the provider's accent colour.
+export const TELECOM_LOGO_ASSETS: Record<TelecomProviderKey, string | null> = {
+  bell: "/telecom-logos/bell-logo.jpg",
+  rogers: "/telecom-logos/rogers-logo.jpg",
+};
+
+// Width / height of each logo file (margins trimmed, artwork and brand colours
+// untouched). Both are rendered at the SAME height so the two campaigns read
+// as equals; width follows the artwork's own proportions.
+export const TELECOM_LOGO_ASPECT: Record<TelecomProviderKey, number> = {
+  bell: 727 / 458,
+  rogers: 996 / 294,
+};
+
+export type TelecomProviderFilter = TelecomProviderKey | "all";
+
+export function parseProviderFilter(value: string | string[] | undefined | null): TelecomProviderFilter {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v === "bell" || v === "rogers" ? v : "all";
+}

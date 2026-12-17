@@ -18,6 +18,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
+  // Business Telecom workspace: lives on the Lead Gen hosts only and uses the
+  // Lead Gen session. The Growth CRM host never serves it.
+  if (isGrowthCrmHost(host) && pathname.startsWith("/telecom")) {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+
   if (pathname.startsWith("/admin")) {
     return handleSessionGate(
       request,
@@ -48,6 +54,10 @@ export async function proxy(request: NextRequest) {
       "/leadgen/set-password",
       "/leadgen/forgot-password",
     ]);
+  }
+
+  if (pathname.startsWith("/telecom")) {
+    return handleSessionGate(request, host, "/leadgen/login", "/leadgen", []);
   }
 
   if (pathname.startsWith("/client")) {
@@ -130,5 +140,5 @@ async function handleSessionGate(
 }
 
 export const config = {
-  matcher: ["/", "/admin/:path*", "/agent/:path*", "/subcontractor/:path*", "/leadgen/:path*", "/client/:path*"],
+  matcher: ["/", "/admin/:path*", "/agent/:path*", "/subcontractor/:path*", "/leadgen/:path*", "/telecom/:path*", "/client/:path*"],
 };

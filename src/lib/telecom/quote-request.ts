@@ -1,0 +1,55 @@
+// Validation of the PDF/quote request body (pure). Whitelists provinces and
+// modes and bounds every string and quantity.
+import type { ProvinceCode } from "./catalogue";
+import type { QuoteCustomer } from "./quote-document";
+import type { ProviderSelection, QuoteInput } from "./quote-engine";
+
+const PROVINCES: ProvinceCode[] = ["ON", "AB", "BC", "QC"];
+const MODES = ["bell", "rogers", "compare"] as const;
+
+const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const qty = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 50 ? (v as number) : 0);
+
+function selection(v: unknown): ProviderSelection {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const lines = Array.isArray(o.mobileLines) ? o.mobileLines : [];
+  return {
+    internetId: typeof o.internetId === "string" ? str(o.internetId, 64) : null,
+    mobileLines: lines
+      .map((l) => ({ planId: str((l as Record<string, unknown>)?.planId, 64), qty: qty((l as Record<string, unknown>)?.qty) }))
+      .filter((l) => l.planId && l.qty > 0)
+      .slice(0, 10),
+    landlineQty: qty(o.landlineQty),
+  };
+}
+
+export function parseQuoteBody(json: unknown): { ok: true; value: { customer: QuoteCustomer; input: Omit<QuoteInput, "asOf">; leadId: string | null } } | { ok: false; error: string } {
+  if (!json || typeof json !== "object") return { ok: false, error: "Invalid request." };
+  const o = json as Record<string, unknown>;
+  if (!PROVINCES.includes(o.province as ProvinceCode)) return { ok: false, error: "Unsupported province." };
+  if (!MODES.includes(o.mode as (typeof MODES)[number])) return { ok: false, error: "Unsupported quote type." };
+  const c = (o.customer && typeof o.customer === "object" ? o.customer : {}) as Record<string, unknown>;
+  const sel = (o.selections && typeof o.selections === "object" ? o.selections : {}) as Record<string, unknown>;
+  const bill = typeof o.currentMonthlyBillCents === "number" && Number.isInteger(o.currentMonthlyBillCents) && o.currentMonthlyBillCents >= 0 && o.currentMonthlyBillCents < 10_000_000 ? o.currentMonthlyBillCents : null;
+  const leadId = typeof o.leadId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.leadId) ? o.leadId.toLowerCase() : null;
+  return {
+    ok: true,
+    value: {
+      leadId,
+      customer: {
+        businessName: str(c.businessName, 120),
+        contactName: str(c.contactName, 120),
+        email: str(c.email, 160),
+        phone: str(c.phone, 40),
+        serviceAddress: str(c.serviceAddress, 200),
+        city: str(c.city, 80),
+      },
+      input: {
+        province: o.province as ProvinceCode,
+        mode: o.mode as QuoteInput["mode"],
+        selections: { bell: selection(sel.bell), rogers: selection(sel.rogers) },
+        currentMonthlyBillCents: bill,
+      },
+    },
+  };
+}

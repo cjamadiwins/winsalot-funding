@@ -4,6 +4,19 @@
 // tested without rendering.
 export type CrmNavHrefItem = { href: string };
 
+// Sidebar groups (e.g. the collapsible "Business Telecom" section) carry
+// `children`. A group header is never itself a link target, so active-item
+// matching runs on the leaf items only; plain flat nav lists pass through
+// unchanged.
+export function flattenNavItems<T extends CrmNavHrefItem & { children?: T[] }>(items: T[]): T[] {
+  const out: T[] = [];
+  for (const item of items) {
+    if (item.children && item.children.length > 0) out.push(...flattenNavItems(item.children));
+    else out.push(item);
+  }
+  return out;
+}
+
 function navItemMatches(pathname: string, homeHref: string, href: string): boolean {
   if (href === homeHref) return pathname === homeHref;
   return pathname === href || pathname.startsWith(`${href}/`);

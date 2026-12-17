@@ -30,6 +30,9 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import { signOutLeadgenAgentAction, markNotificationReadAction, markAllNotificationsReadAction, clearAllNotificationsAction } from "./actions";
+import { isTelecomEnabled } from "@/lib/telecom/config";
+import { buildTelecomNavGroup } from "@/components/telecom/telecom-nav";
+import { getTelecomAgentAccess } from "@/lib/telecom-auth";
 import { getUserTimeZonePreferences, saveUserTimeZonePreferences, resetUserTimeZonePreferences } from "@/lib/user-time-zone-preferences";
 
 const NAV_ITEMS: CrmNavItem[] = [
@@ -58,7 +61,8 @@ export default async function LeadgenAgentLayout({ children }: { children: React
   const user = await requireLeadgenAgent();
   const agentDisplayName = user.full_name.trim() || "Winsalot Agent";
   const supabase = await createSupabaseServerClient();
-  const [{ data: notifications }, chatUnreadCount, { data: openShift }] = await Promise.all([
+  const telecomEnabled = isTelecomEnabled();
+  const [{ data: notifications }, chatUnreadCount, { data: openShift }, hasTelecomAccess] = await Promise.all([
     supabase.from("leadgen_notifications").select("*").order("created_at", { ascending: false }).limit(20),
     loadLeadgenChatUnreadCount(supabase, user.id),
     supabase
@@ -69,10 +73,14 @@ export default async function LeadgenAgentLayout({ children }: { children: React
       .order("clock_in", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    // Only runs (one primary-key lookup, in parallel) when telecom is
+    // switched on; with the flag off this adds no query at all.
+    telecomEnabled ? getTelecomAgentAccess(user.id) : Promise.resolve(false),
   ]);
   const navItems: CrmNavItem[] = NAV_ITEMS.map((item) =>
     item.href === "/leadgen/agent/chat" ? { ...item, badgeCount: chatUnreadCount } : item
   );
+  if (telecomEnabled && hasTelecomAccess) navItems.push(buildTelecomNavGroup());
   const timeZonePreferences = await getUserTimeZonePreferences();
 
   return (

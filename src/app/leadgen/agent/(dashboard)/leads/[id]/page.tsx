@@ -7,6 +7,7 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { fetchClientServices } from "@/lib/leadgen-client-services-data";
 import { prepareProposalRequestAction } from "./proposal-actions";
 import QualificationPanel from "@/components/leadgen/QualificationPanel";
+import PrepareQuoteButton from "@/components/telecom/PrepareQuoteButton";
 import { loadQualificationPanelData } from "@/lib/leadgen-appointment-qc";
 import { bookAppointmentAction } from "../../appointments/actions";
 import {
@@ -89,6 +90,7 @@ export default async function LeadgenAgentLeadDetailPage({ params }: { params: P
         <span className="font-semibold">Calling for: {detail.client!.name}</span>
         {detail.campaign && <span className="text-sky-700">Campaign: {detail.campaign.name}</span>}
       </div>
+      <PrepareQuoteButton leadId={detail.lead.id} campaignId={detail.lead.campaign_id} />
       {qualificationPanel && (
         <QualificationPanel
           leadId={detail.lead.id}

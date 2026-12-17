@@ -3,11 +3,11 @@
 import { cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu, X } from "lucide-react";
+import { ChevronDown, LogOut, Menu, X } from "lucide-react";
 import ClientLocalTimePanel from "./ClientLocalTimePanel";
 import type { LocationCountry } from "@/lib/timezone-locations";
 import type { TimeZonePreferences } from "@/lib/user-time-zone-preferences";
-import { findActiveNavHref } from "@/lib/crm-nav-active";
+import { findActiveNavHref, flattenNavItems } from "@/lib/crm-nav-active";
 
 // `icon` takes an already-rendered element (e.g. `<Users />`), not a
 // component reference - every layout using CrmShell is a Server
@@ -17,7 +17,11 @@ import { findActiveNavHref } from "@/lib/crm-nav-active";
 // visible until some backlog is cleared (e.g. pending leave requests
 // awaiting admin review) - omit it (or pass 0) for every nav item that
 // doesn't need one, which is every existing item today.
-export type CrmNavItem = { label: string; href: string; icon: ReactNode; badgeCount?: number };
+// `children` turns an item into a collapsible group header (e.g. "Business
+// Telecom"): the header only toggles, never navigates, and its own `href` is
+// just a stable key. Every existing nav list is flat, so it renders exactly
+// as before.
+export type CrmNavItem = { label: string; href: string; icon: ReactNode; badgeCount?: number; children?: CrmNavItem[] };
 
 // Sidebar brand block, top-level for the same stable-identity reason as
 // SidebarNav below. `logoSrc` is optional - most CRM portals still get
@@ -58,6 +62,93 @@ function BrandHeader({
   );
 }
 
+function styledIcon(icon: ReactNode): ReactNode {
+  return isValidElement(icon)
+    ? cloneElement(icon as ReactElement<{ className?: string; strokeWidth?: number }>, {
+        className: "h-[18px] w-[18px] shrink-0",
+        strokeWidth: 2,
+      })
+    : icon;
+}
+
+function NavLink({
+  item,
+  active,
+  onNavigate,
+  nested,
+}: {
+  item: CrmNavItem;
+  active: boolean;
+  onNavigate?: () => void;
+  nested?: boolean;
+}) {
+  return (
+    <Link
+      key={item.href}
+      href={item.href}
+      prefetch={false}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={`flex items-center gap-3 rounded-lg px-3 ${nested ? "py-2 text-[13px]" : "py-2.5 text-[13.5px]"} font-medium transition ${
+        active
+          ? "bg-[var(--crm-accent,#3e7ef7)] text-white shadow-sm"
+          : "text-[var(--crm-sidebar-text-soft,#c3d0e3)] hover:bg-white/[0.06] hover:text-white"
+      }`}
+    >
+      {styledIcon(item.icon)}
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {!!item.badgeCount && item.badgeCount > 0 && (
+        <span
+          className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold ${
+            active ? "bg-white/25 text-white" : "bg-rose-600 text-white"
+          }`}
+        >
+          {item.badgeCount > 9 ? "9+" : item.badgeCount}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+// Collapsible sidebar section. Starts open only when one of its pages is the
+// current page, so on every other page it costs nothing but one header row.
+function NavGroup({
+  group,
+  activeHref,
+  onNavigate,
+}: {
+  group: CrmNavItem;
+  activeHref: string | null;
+  onNavigate?: () => void;
+}) {
+  const hasActiveChild = (group.children ?? []).some((c) => c.href === activeHref);
+  const [open, setOpen] = useState(hasActiveChild);
+  const expanded = open || hasActiveChild;
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={expanded}
+        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition ${
+          hasActiveChild ? "text-white" : "text-[var(--crm-sidebar-text-soft,#c3d0e3)] hover:bg-white/[0.06] hover:text-white"
+        }`}
+      >
+        {styledIcon(group.icon)}
+        <span className="min-w-0 flex-1 truncate text-left">{group.label}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />
+      </button>
+      {expanded && (
+        <div className="ml-4 mt-0.5 space-y-0.5 border-l border-[var(--crm-sidebar-border,#33496a)] pl-2">
+          {(group.children ?? []).map((child) => (
+            <NavLink key={child.href} item={child} active={child.href === activeHref} onNavigate={onNavigate} nested />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Top-level (not nested inside CrmShell's render) so its identity is
 // stable across re-renders instead of being recreated every time.
 function SidebarNav({
@@ -71,44 +162,17 @@ function SidebarNav({
   homeHref: string;
   onNavigate?: () => void;
 }) {
-  const activeHref = findActiveNavHref(pathname, homeHref, navItems);
+  // Group headers are never link targets, so active matching uses leaves only.
+  const activeHref = findActiveNavHref(pathname, homeHref, flattenNavItems(navItems));
   return (
     <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-      {navItems.map((item) => {
-        const active = item.href === activeHref;
-        const iconEl = isValidElement(item.icon)
-          ? cloneElement(item.icon as ReactElement<{ className?: string; strokeWidth?: number }>, {
-              className: "h-[18px] w-[18px] shrink-0",
-              strokeWidth: 2,
-            })
-          : item.icon;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            prefetch={false}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition ${
-              active
-                ? "bg-[var(--crm-accent,#3e7ef7)] text-white shadow-sm"
-                : "text-[var(--crm-sidebar-text-soft,#c3d0e3)] hover:bg-white/[0.06] hover:text-white"
-            }`}
-          >
-            {iconEl}
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            {!!item.badgeCount && item.badgeCount > 0 && (
-              <span
-                className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold ${
-                  active ? "bg-white/25 text-white" : "bg-rose-600 text-white"
-                }`}
-              >
-                {item.badgeCount > 9 ? "9+" : item.badgeCount}
-              </span>
-            )}
-          </Link>
-        );
-      })}
+      {navItems.map((item) =>
+        item.children && item.children.length > 0 ? (
+          <NavGroup key={item.href} group={item} activeHref={activeHref} onNavigate={onNavigate} />
+        ) : (
+          <NavLink key={item.href} item={item} active={item.href === activeHref} onNavigate={onNavigate} />
+        )
+      )}
     </nav>
   );
 }
