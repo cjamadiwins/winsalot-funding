@@ -82,3 +82,77 @@ describe("promotional credit placement", () => {
     expect(read("src/lib/telecom/config.ts")).toMatch(/Applied to your second invoice\./);
   });
 });
+
+import { displaySorted, itemsFor } from "@/lib/telecom/catalogue";
+import { expandOptions } from "@/lib/telecom/quote-engine";
+
+describe("package ordering (single display order)", () => {
+  const sorted = (a: number[]) => a.every((v, i) => i === 0 || a[i - 1] <= v);
+
+  it("internet packages are listed lowest to highest speed, then mobility/landline, for Bell and Rogers", () => {
+    for (const prov of ["bell", "rogers"] as const) {
+      for (const province of ["ON", "AB", "BC"] as const) {
+        const internet = itemsFor(MOCK_CATALOGUE, prov, "internet", province, ASOF);
+        expect(sorted(internet.map((i) => i.speedMbps ?? 0))).toBe(true);
+      }
+    }
+    const kinds = displaySorted(MOCK_CATALOGUE.items).map((i) => i.kind);
+    expect(kinds.lastIndexOf("internet")).toBeLessThan(kinds.indexOf("mobility"));
+    expect(kinds.lastIndexOf("mobility")).toBeLessThan(kinds.indexOf("landline"));
+  });
+
+  it("options follow the list order regardless of click order, for both providers", () => {
+    for (const [prov, province] of [["bell", "ON"], ["rogers", "ON"]] as const) {
+      const list = itemsFor(MOCK_CATALOGUE, prov, "internet", province, ASOF).map((i) => i.id);
+      const reversed = [...list].reverse();
+      const shuffled = [...list.slice(1), list[0]];
+      for (const clicks of [reversed, shuffled, list]) {
+        const out = expandOptions({ internetIds: clicks, layout: "separate" }, MOCK_CATALOGUE).map((o) => o.internetId);
+        expect(out).toEqual(list);
+      }
+    }
+  });
+
+  it("a partial selection keeps relative order and is numbered 1..n in the document, email, and builder quotes", () => {
+    const list = itemsFor(MOCK_CATALOGUE, "bell", "internet", "ON", ASOF).map((i) => i.id);
+    const pick = [list[list.length - 1], list[0], list[2]];
+    const expected = list.filter((id) => pick.includes(id));
+    const input = { province: "ON" as const, mode: "bell" as const, asOf: ASOF, selections: { bell: { internetIds: pick, layout: "separate" as const } } };
+    const q = buildQuote(input, MOCK_CATALOGUE).quotes;
+    expect(q.map((x) => x.internetId)).toEqual(expected);
+    const doc = buildQuoteDocument({ ref: "WQ-ORD", issuedOn: ASOF, validityDays: null, customer: { businessName: "T", contactName: "P", email: "p@example.com" } as never, catalogue: MOCK_CATALOGUE, input });
+    expect(doc.providers.map((p) => p.optionIndex)).toEqual([1, 2, 3]);
+    expect(doc.providers.map((p) => p.optionCount)).toEqual([3, 3, 3]);
+    expect(doc.providers.map((p) => p.optionLabel)).toEqual(q.map((x) => x.optionLabel));
+    const text = buildQuoteEmailText(doc, "Agent").body;
+    const html = buildQuoteEmailHtml(doc, "Agent", { siteUrl: "https://x.test" });
+    const posText = doc.providers.map((p) => text.indexOf(`Option ${p.optionIndex} of 3`));
+    const posHtml = doc.providers.map((p) => html.indexOf(`Option ${p.optionIndex} of 3`));
+    for (const pos of [posText, posHtml]) expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+    expect(pos0(posText)).toBe(true);
+  });
+
+  it("a saved/revised selection is re-ordered the same way", () => {
+    const ids = itemsFor(MOCK_CATALOGUE, "bell", "internet", "ON", ASOF).map((i) => i.id);
+    const saved = { internetIds: [...ids].reverse(), layout: "combined" as const };
+    expect(expandOptions(saved, MOCK_CATALOGUE).map((o) => o.internetId)).toEqual(ids);
+  });
+
+  it("mobility plans are ordered by the catalogue, not click order", () => {
+    const plans = itemsFor(MOCK_CATALOGUE, "rogers", "mobility", "ON", ASOF).map((i) => i.id);
+    const out = expandOptions({ mobileLines: [...plans].reverse().map((planId) => ({ planId, qty: 1 })), layout: "separate" }, MOCK_CATALOGUE).map((o) => o.mobileLines![0].planId);
+    expect(out).toEqual(plans);
+  });
+
+  it("builder lays both providers out on five shared rows", () => {
+    const b = read("src/components/telecom/QuoteBuilder.tsx");
+    expect(b).toMatch(/lg:grid-rows-\[repeat\(5,auto\)\]/);
+    expect(b).toMatch(/lg:row-span-5 lg:grid lg:grid-rows-subgrid/);
+    expect(b).toMatch(/<PromotionBanner provider=\{p\}/);
+    expect(read("src/app/telecom/pricing/page.tsx")).toMatch(/displaySorted\(MOCK_CATALOGUE\.items\)/);
+  });
+});
+
+function pos0(p: number[]): boolean {
+  return p.every((x) => x >= 0);
+}

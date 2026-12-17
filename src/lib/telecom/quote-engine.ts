@@ -1,4 +1,5 @@
 import {
+  displayRank,
   isOffered,
   providerAvailableIn,
   type Catalogue,
@@ -208,9 +209,11 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
 //  - separate: every internet package, every mobility plan and the landline
 //    is its own option (each with its own quantity).
 export function expandOptions(sel: ProviderSelection, cat: Catalogue): ProviderSelection[] {
-  void cat;
-  const internetIds = [...new Set([...(sel.internetIds ?? []), ...(sel.internetId ? [sel.internetId] : [])])];
-  const mobile = (sel.mobileLines ?? []).filter((m) => m.qty > 0);
+  // Options always follow the catalogue display order (lowest to highest speed,
+  // then mobility, then landline), never the order packages were clicked.
+  const rank = (id: string) => displayRank(cat, id);
+  const internetIds = [...new Set([...(sel.internetIds ?? []), ...(sel.internetId ? [sel.internetId] : [])])].sort((a, b) => rank(a) - rank(b));
+  const mobile = (sel.mobileLines ?? []).filter((m) => m.qty > 0).sort((a, b) => rank(a.planId) - rank(b.planId));
   const landline = sel.landlineQty && sel.landlineQty > 0 ? sel.landlineQty : 0;
   if (sel.layout === "separate") {
     const opts: ProviderSelection[] = [

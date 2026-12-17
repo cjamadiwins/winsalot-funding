@@ -343,8 +343,30 @@ export function isOffered(item: CatalogueItem): boolean {
   return item.provider !== "rogers" || item.provincesConfirmed;
 }
 
+// THE display order for packages: internet first (lowest to highest speed, then
+// price), then mobility, then landline; ties keep catalogue order. The package
+// selection list, generated quotation options, email, PDF and the pricing page
+// all use this one ordering.
+const KIND_RANK: Record<ProductKind, number> = { internet: 0, mobility: 1, landline: 2 };
+export function displaySorted(items: CatalogueItem[]): CatalogueItem[] {
+  return items
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) =>
+      KIND_RANK[a.item.kind] - KIND_RANK[b.item.kind] ||
+      (a.item.kind === "internet" ? (a.item.speedMbps ?? 0) - (b.item.speedMbps ?? 0) || a.item.monthlyCents - b.item.monthlyCents : 0) ||
+      a.idx - b.idx,
+    )
+    .map((x) => x.item);
+}
+
+// Position of an item id in the display order (unknown ids sort last).
+export function displayRank(cat: Catalogue, id: string): number {
+  const i = displaySorted(cat.items).findIndex((x) => x.id === id);
+  return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+}
+
 export function itemsFor(cat: Catalogue, provider: ProviderKey, kind: ProductKind, province: ProvinceCode, asOf: string): CatalogueItem[] {
-  return cat.items.filter(
+  return displaySorted(cat.items).filter(
     (i) => i.active && isOffered(i) && i.provider === provider && i.kind === kind && i.provinces.includes(province) && (!i.promoExpires || i.promoExpires >= asOf)
   );
 }
