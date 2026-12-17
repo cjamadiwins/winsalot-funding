@@ -4,7 +4,7 @@
 // run against the catalogue - never from client-supplied numbers.
 import { formatCents, itemsFor, type Catalogue, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
-import { TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
+import { TELECOM_BRAND_LINES, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
 import { applicablePromotions, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
@@ -17,6 +17,9 @@ export type QuoteCustomer = {
 };
 
 export type QuoteDocRow = { label: string; value: string };
+// A benefit line: `strike` (if set) is the original price shown struck through
+// before the value; `free` marks a value to show in green.
+export type QuoteBenefitItem = QuoteDocRow & { strike?: string; free?: boolean };
 
 export type QuoteDocProvider = {
   provider: ProviderKey;
@@ -34,6 +37,8 @@ export type QuoteDocProvider = {
   notes: string[]; // warnings the customer should see (e.g. unconfirmed items)
   errors: string[];
   // Alternatives: each option is its own entry; they are never added together.
+  // Shown under internet options only (never landline or mobility-only options).
+  benefits?: { heading: string; items: QuoteBenefitItem[] };
   optionLabel?: string;
   optionIndex?: number; // 1-based within this provider
   optionCount?: number; // options for this provider
@@ -128,6 +133,19 @@ export function buildQuoteDocument(args: {
       if (row) row.value = value;
       else internetRows.push({ label: "Promotional credit", value });
     }
+    // Benefits block: internet options only. The waived installation fee is shown, never totalled.
+    const creditRow = internetRows.find((r) => r.label === "Promotional credit")?.value;
+    const hasRealCredit = !!creditRow && creditRow !== "None" && creditRow !== "To be confirmed";
+    const benefits = internet
+      ? {
+          heading: TELECOM_INTERNET_BENEFITS.heading,
+          items: [
+            { label: TELECOM_INTERNET_BENEFITS.modem, value: "FREE", free: true },
+            { label: TELECOM_INTERNET_BENEFITS.installLabel, strike: formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[q.provider]), value: "FREE", free: true },
+            ...(hasRealCredit ? [{ label: "Promotional bill credit", value: creditRow as string }] : []),
+          ],
+        }
+      : undefined;
     return {
       provider: q.provider,
       providerName: meta.name,
@@ -146,6 +164,7 @@ export function buildQuoteDocument(args: {
       notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit and contract conditions/.test(w)) : q.warnings,
       errors: q.errors,
       promotions: promoNotices,
+      ...(benefits ? { benefits } : {}),
       optionLabel: q.optionLabel,
       optionIndex,
       optionCount,
@@ -221,7 +240,10 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     `Thank you for your interest. Your business quotation (${doc.ref}) for ${names} is attached as a PDF.`,
     "",
     ...(doc.alternativesNote ? [doc.alternativesNote, ""] : []),
-    ...doc.providers.map((p) => `${optionTitle(p)}: ${p.monthlyTotal} per month including tax (${p.term})${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`),
+    ...doc.providers.flatMap((p) => [
+      `${optionTitle(p)}: ${p.monthlyTotal} per month including tax (${p.term})${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`,
+      ...(p.benefits ? [`  ${p.benefits.heading}:`, ...p.benefits.items.map((i) => `  - ${i.label} - ${i.strike ? `${i.strike} ` : ""}${i.value}`)] : []),
+    ]),
     ...(doc.comparison ? ["", doc.comparison] : []),
     ...(promos.length ? ["", ...promos] : []),
     ...(doc.validUntil ? ["", `This quotation is valid until ${doc.validUntil}.`] : []),
@@ -254,12 +276,15 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
       const oneTime = p.oneTime
         ? `<table style="width:100%;font-size:13px;border-collapse:collapse;margin-top:8px"><tr><td colspan="2" style="color:#475569;padding-bottom:2px">One-time charges</td></tr>${p.oneTime.rows.map((r) => `<tr><td style="padding:2px 0">${esc(r.label)}</td><td style="text-align:right">${esc(r.amount)}</td></tr>`).join("")}<tr><td><strong>One-time total (incl. tax)</strong></td><td style="text-align:right"><strong>${esc(p.oneTime.total)}</strong></td></tr></table>`
         : "";
+      const benefits = p.benefits
+        ? `<div style="margin-top:8px;padding:8px;background:#f8fafc;border-left:3px solid ${meta.accent};border-radius:4px"><div style="font-size:13px;font-weight:bold;margin-bottom:4px">${esc(p.benefits.heading)}</div>${p.benefits.items.map((i) => `<div style="font-size:13px">${esc(i.label)} &mdash; ${i.strike ? `<s style="color:#64748b">${esc(i.strike)}</s> ` : ""}<strong${i.free ? ' style="color:#15803d"' : ""}>${esc(i.value)}</strong></div>`).join("")}</div>`
+        : "";
       const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("");
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
 <img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.providerName)}" height="32" style="height:32px;display:block;margin-bottom:8px">
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (incl. tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
-${oneTime}<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>${promos}</div>`;
+${benefits}${oneTime}<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>${promos}</div>`;
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">

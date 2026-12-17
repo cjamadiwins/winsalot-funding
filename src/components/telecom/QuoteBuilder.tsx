@@ -4,7 +4,7 @@ import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
-import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
+import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
 import { ALTERNATIVES_NOTE } from "@/lib/telecom/quote-document";
 import { applicablePromotions, promotionNotice, type Promotion } from "@/lib/telecom/promotions";
@@ -293,6 +293,13 @@ function OptionCard({ quote, index, count }: { quote: ProviderQuote; index: numb
             <div className="text-xs text-slate-600">{quote.monthlySavingsCents >= 0 ? "Saves" : "Costs"} {formatCents(Math.abs(quote.monthlySavingsCents))}/mo vs current bill</div>
           )}
         </>
+      )}
+      {quote.internetId && quote.lines.length > 0 && (
+        <div className="mt-2 rounded border-l-2 bg-slate-50 p-2 text-xs">
+          <div className="font-semibold">{TELECOM_INTERNET_BENEFITS.heading}</div>
+          <div>{TELECOM_INTERNET_BENEFITS.modem} - <b className="text-green-700">FREE</b></div>
+          <div>{TELECOM_INTERNET_BENEFITS.installLabel} - <s className="text-slate-500">{formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[quote.provider])}</s> <b className="text-green-700">FREE</b></div>
+        </div>
       )}
       {quote.credits.map((c) => (
         <div key={c.label} className="text-xs text-slate-600">{c.applied ? "Credit" : "Credit not applied"}: {c.label} {formatCents(c.cents)}{c.reason ? ` (${c.reason})` : ""}</div>

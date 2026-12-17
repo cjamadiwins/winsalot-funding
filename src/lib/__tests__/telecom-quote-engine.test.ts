@@ -32,7 +32,7 @@ describe("catalogue seed matches the supplied price sheet", () => {
       expect([i.termMonths, i.termConfirmed, i.signupCreditCents, i.creditMonth, i.creditConfirmed]).toEqual([36, true, 35000, 2, true]);
     }
     const g8 = qc.find((x) => x.speedMbps === 8000)!;
-    expect([g8.termMonths, g8.termConfirmed, g8.signupCreditCents, g8.creditConfirmed]).toEqual([null, false, null, false]);
+    expect([g8.termMonths, g8.termConfirmed, g8.signupCreditCents, g8.creditMonth, g8.creditConfirmed]).toEqual([null, false, 35000, 2, true]);
   });
   it("Ontario pricing is untouched by the Quebec addition", () => {
     expect(price("bell-on-5")).toBe(4995);
@@ -78,13 +78,15 @@ describe("Bell quote", () => {
     expect(q.appliedCreditsCents).toBe(35000);
     expect(q.termMonths).toBe(36);
   });
-  it("withholds credits and term that are not confirmed (8 Gbps, AB/BC)", () => {
+  it("8 Gbps and AB/BC carry the $350 credit; the unconfirmed term is still withheld", () => {
     const q8 = bell("bell-on-8000");
-    expect(q8.appliedCreditsCents).toBe(0);
+    expect(q8.appliedCreditsCents).toBe(35000);
+    expect(q8.credits[0]).toMatchObject({ cents: 35000, month: 2, applied: true });
     expect(q8.termMonths).toBeNull();
-    expect(q8.warnings.join(" ")).toMatch(/not confirmed|to be confirmed/i);
+    expect(q8.warnings.join(" ")).toMatch(/term is not confirmed/i);
+    expect(q8.warnings.join(" ")).not.toMatch(/sign-up credit/i);
     const ab = buildQuote({ province: "AB", mode: "bell", selections: { bell: { internetId: "bell-abbc-1500" } }, asOf: ASOF }, MOCK_CATALOGUE).quotes[0];
-    expect(ab.appliedCreditsCents).toBe(0);
+    expect(ab.appliedCreditsCents).toBe(35000);
     expect(ab.termMonths).toBeNull();
     expect(ab.taxes.map((t) => t.name)).toEqual(["GST"]);
   });

@@ -215,3 +215,82 @@ describe("saved quotations filter and branding for all three quotation types", (
     }, 30000);
   }
 });
+
+describe("Bell $350 sign-up credit on every Bell internet package", () => {
+  const credit = (province: "ON" | "AB" | "BC", id: string, extra: ProviderSelection = {}) => {
+    const d = doc("bell", { bell: { internetId: id, ...extra } }, province);
+    return d.providers[0];
+  };
+  it("every Bell internet package (ON, AB/BC) shows $350 in month 2 and no 'to be confirmed' credit message", () => {
+    const ids: [("ON" | "AB" | "BC"), string][] = [...bellNet.map((i) => ["ON", i.id] as ["ON", string]), ["AB", "bell-abbc-1500"], ["BC", "bell-abbc-1500"]];
+    expect(ids.length).toBe(12);
+    for (const [prov, id] of ids) {
+      const p = credit(prov, id);
+      expect(p.internetRows.find((r) => r.label === "Promotional credit")?.value).toBe("$350.00 applied in month 2");
+      expect(p.notes.join(" ")).not.toMatch(/sign-up credit/i);
+      expect(p.credits.every((c) => c.applied)).toBe(true);
+    }
+  });
+  it("combined internet + landline: credit is on the internet only, once", () => {
+    const r = q("ON", "bell", { bell: { internetIds: ["bell-on-100"], landlineQty: 3, layout: "combined" } });
+    expect(r.quotes[0].credits).toHaveLength(1);
+    expect(r.quotes[0].credits[0].label).toMatch(/Internet/);
+    expect(r.quotes[0].appliedCreditsCents).toBe(35000);
+    expect(r.quotes[0].monthlyTotalCents).toBe(Math.round((6495 + 3 * 2871) * 1.13)); // credit never reduces the monthly total
+  });
+  it("landline alone gets no credit; Rogers never gets the Bell credit", () => {
+    expect(q("ON", "bell", { bell: { landlineQty: 2 } }).quotes[0].appliedCreditsCents).toBe(0);
+    expect(q("ON", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].appliedCreditsCents).toBe(0);
+  });
+  it("email text/HTML and PDF carry the credit consistently for individual and combined quotes", async () => {
+    const d = { ...doc("compare", { bell: { internetIds: ["bell-on-8000"], landlineQty: 1, layout: "combined" }, rogers: { internetIds: ["rogers-1500-fttb"] } }), isPreview: false, previewReason: null };
+    expect(d.providers[0].internetRows.at(-1)?.value).toBe("$350.00 applied in month 2");
+    expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain("$350.00 applied in month 2");
+    expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
+    expect(d.providers[1].internetRows.at(-1)?.value).toBe("CA$600.00 bill credit");
+  }, 30000);
+});
+
+describe("internet package benefits (modem + waived installation)", () => {
+  const bell = (sel: ProviderSelection, prov: "ON" | "AB" = "ON") => doc("bell", { bell: sel }, prov);
+  it("every Bell and Rogers internet option shows modem FREE, the struck-through installation fee ($125.00 Bell, $99.99 Rogers) with FREE, and the credit", () => {
+    for (const d of [bell({ internetId: "bell-on-100" }), bell({ internetId: "bell-on-8000" }), bell({ internetId: "bell-abbc-1500" }, "AB"), doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }), doc("rogers", { rogers: { internetId: "rogers-1500-nonfttb" } })]) {
+      const b = d.providers[0].benefits!;
+      expect(b.heading).toBe("Included with your internet package");
+      const install = d.providers[0].provider === "bell" ? "$125.00" : "$99.99";
+      expect(b.items.slice(0, 2)).toEqual([{ label: "Modem included", value: "FREE", free: true }, { label: "Professional installation", strike: install, value: "FREE", free: true }]);
+      expect(b.items[2].label).toBe("Promotional bill credit");
+    }
+    expect(doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].benefits!.items[2].value).toBe("CA$600.00 bill credit");
+    expect(bell({ internetId: "bell-on-100" }).providers[0].benefits!.items[2].value).toBe("$350.00 applied in month 2");
+  });
+  it("not on landline or mobility options", () => {
+    expect(bell({ landlineQty: 2 }).providers[0].benefits).toBeUndefined();
+    expect(doc("rogers", { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 2 }] } }).providers[0].benefits).toBeUndefined();
+  });
+  it("combined internet + landline: benefits once, under the internet option; totals and pricing unchanged", () => {
+    const d = bell({ internetIds: ["bell-on-100"], landlineQty: 2, layout: "combined" });
+    expect(d.providers).toHaveLength(1);
+    expect(d.providers[0].benefits).toBeDefined();
+    expect(d.providers[0].monthlyTotal).toBe("$" + (Math.round((6495 + 2 * 2871) * 1.13) / 100).toFixed(2));
+    expect(d.providers[0].oneTime).toBeUndefined(); // waived installation is never charged
+  });
+  it("separate layout: only the internet option carries the benefits", () => {
+    const d = bell({ internetIds: ["bell-on-100"], landlineQty: 1, layout: "separate" });
+    expect(d.providers.map((p) => !!p.benefits)).toEqual([true, false]);
+  });
+  it("appears in email text, email HTML and the PDF", async () => {
+    const d = { ...doc("compare", { bell: { internetId: "bell-on-100" }, rogers: { internetId: "rogers-1500-fttb" } }), isPreview: false, previewReason: null };
+    const t = buildQuoteEmailText(d, "A").body;
+    const h = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
+    for (const b of [t, h]) { expect(b).toContain("Included with your internet package"); expect(b).toContain("Professional installation"); }
+    expect(t).toContain("Professional installation - $125.00 FREE");
+    expect(t).toContain("Professional installation - $99.99 FREE");
+    expect(t).toContain("Modem included - FREE");
+    expect(h).toContain("<s style=\"color:#64748b\">$125.00</s>");
+    expect(h).toContain("<s style=\"color:#64748b\">$99.99</s>");
+    expect(h).toContain("color:#15803d\">FREE</strong>");
+    expect((t.match(/Included with your internet package/g) ?? []).length).toBe(2);
+    expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
+  }, 30000);
+});

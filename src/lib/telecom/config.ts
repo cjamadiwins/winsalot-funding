@@ -60,6 +60,18 @@ export const TELECOM_NOT_DEALER_NOTICE =
 // Branding printed on every customer-facing quotation and email. This is
 // descriptive wording only; it is never combined with a claim that Winsalot
 // is an authorized dealer (TELECOM_NOT_DEALER_NOTICE stays on every artefact).
+// Benefits included with every Bell and Rogers Business Internet package (not
+// landline or mobility). The installation fee is WAIVED: it is shown as a
+// benefit and is never added to any total.
+export const TELECOM_INTERNET_BENEFITS = {
+  heading: "Included with your internet package",
+  modem: "Modem included",
+  installLabel: "Professional installation",
+  // Original (waived) installation fee per provider; shown struck through
+  // with FREE beside it and never added to any total.
+  installWaivedCents: { bell: 12500, rogers: 9999 },
+} as const;
+
 export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner"] as const;
 
 export type TelecomNavLink = { label: string; href: string };
