@@ -18,13 +18,14 @@ export type PartnerSettings = {
   emailByProvider: Record<ProviderKey, string | null>;
 };
 
-// Defaults supplied by Winsalot. Bell is configured; Rogers is NOT until an
-// admin confirms the same person handles Rogers referrals.
+// Defaults supplied by Winsalot: Mr. Singh handles both Bell and Rogers
+// referrals (confirmed by Winsalot 2026-12-17). The live values are stored in
+// telecom_settings and admin-editable; these are only the fallback.
 export const DEFAULT_PARTNER_SETTINGS: PartnerSettings = {
   partnerName: "Harsimran Singh",
   partnerTitle: "Mr.",
   company: "Sarsh Solutions",
-  emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: null },
+  emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: "harsimran@sarshsolutions.ca" },
 };
 
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;

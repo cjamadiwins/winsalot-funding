@@ -5,6 +5,7 @@ import ProviderLogo from "./ProviderLogo";
 import { formatCents, itemsFor, MOCK_CATALOGUE, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
+import { saveQuoteAction } from "@/app/telecom/actions";
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const PROVINCES: ProvinceCode[] = quotableProvinces(MOCK_CATALOGUE);
@@ -20,6 +21,22 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
   const [customer, setCustomer] = useState({ businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
   const [busy, setBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save(emailToCustomer: boolean) {
+    if (emailToCustomer && !window.confirm("Email this quotation (with PDF) to the customer now?")) return;
+    setBusy(true);
+    setSaveMsg(null);
+    try {
+      const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
+      const res = await saveQuoteAction({ province, mode, selections: sel, customer, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
+      setSaveMsg(res.ok ? { ok: true, text: res.emailed ? `Quotation ${res.ref} emailed to the customer.` : `Quotation ${res.ref} saved.` } : { ok: false, text: res.error });
+    } catch {
+      setSaveMsg({ ok: false, text: "The quotation could not be saved." });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function downloadPdf() {
     setBusy(true);
@@ -177,12 +194,16 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
           <button type="button" onClick={downloadPdf} disabled={busy} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
             {busy ? "Preparing PDF..." : result.issuable ? "Download PDF" : "Download preview PDF"}
           </button>
-          <button type="button" disabled title="Available once the telecom database tables are approved and applied" className="rounded-md border px-3 py-1.5 text-sm font-medium text-slate-400">
-            Email quote to customer
+          <button type="button" onClick={() => save(false)} disabled={busy || !result.issuable} title={result.issuable ? undefined : "Only a complete, confirmed quotation can be saved"} className="rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-50">
+            Save quotation
           </button>
-          <span className="text-xs text-slate-500">Emailing, sent/opened tracking and follow-ups switch on with the telecom database tables.</span>
+          <button type="button" onClick={() => save(true)} disabled={busy || !result.issuable} title={result.issuable ? undefined : "Only a complete, confirmed quotation can be emailed"} className="rounded-md border border-slate-900 px-3 py-1.5 text-sm font-medium disabled:border-slate-300 disabled:opacity-50">
+            Save &amp; email to customer
+          </button>
+          <span className="text-xs text-slate-500">Emailed quotes are tracked (sent, delivered, opened) with follow-ups at 2, 5 and 10 days.</span>
         </div>
         {pdfError && <p className="mt-2 text-xs text-red-700">{pdfError}</p>}
+        {saveMsg && <p className={`mt-2 text-xs ${saveMsg.ok ? "text-green-700" : "text-red-700"}`} role="status">{saveMsg.text}</p>}
       </section>
       {result.notice && <p className="text-xs font-medium text-amber-800">{result.notice}</p>}
       {!result.issuable && <p className="text-xs text-amber-800">Preview only - this quote cannot be issued to a customer yet.</p>}

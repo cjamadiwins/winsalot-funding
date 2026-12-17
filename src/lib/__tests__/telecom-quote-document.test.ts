@@ -108,7 +108,7 @@ describe("referral milestones", () => {
   });
   it("partner email carries only referral details", () => {
     const { subject, body } = buildPartnerEmailText({ partnerName: "Harsimran Singh", draft, quoteRef: "WQ-2026-000001", submissionRef: "SUB-0001", sentByName: "Admin" });
-    expect(subject).toBe("Customer referral SUB-0001 - Bell Business - Acme");
+    expect(subject).toBe("[BELL] Customer referral SUB-0001 - Bell Business - Acme");
     expect(body).toContain("Hello Harsimran Singh");
     expect(body).toContain("WQ-2026-000001");
     expect(body).not.toMatch(/internal|note:/i);

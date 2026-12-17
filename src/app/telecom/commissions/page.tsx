@@ -2,9 +2,12 @@ import ProviderLogo from "@/components/telecom/ProviderLogo";
 import { PageHeader } from "@/components/telecom/TelecomPageParts";
 import { formatCents } from "@/lib/telecom/catalogue";
 import { TELECOM_PROVIDERS, type TelecomProviderKey } from "@/lib/telecom/config";
-import { MOCK_PARTNER_PAYMENTS, MOCK_PARTNER_SALES } from "@/lib/telecom/mock-data";
-import { PARTNER_COMMISSION_DEFAULTS, buildProviderReport, type MonthSummary } from "@/lib/telecom/partner-commission";
+import Notice from "@/components/telecom/Notice";
+import { buildProviderReport, type MonthSummary } from "@/lib/telecom/partner-commission";
+import { mapCommissionConfig, mapCommissionPayments, mapCommissionSales } from "@/lib/telecom/store";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { requireTelecomAdmin } from "@/lib/telecom-auth";
+import { cancelCommissionSaleAction, recordPartnerPaymentAction, saveCommissionSettingsAction } from "../actions";
 
 // ADMIN ONLY. requireTelecomAdmin() 404s every agent and client before any
 // data is read; database policies on the commission tables repeat the rule.
@@ -21,19 +24,34 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   );
 }
 
-export default async function Page() {
+const input = "rounded-md border px-2 py-1 text-xs";
+const smallBtn = "rounded-md border px-2 py-1 text-xs font-medium";
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   await requireTelecomAdmin();
-  const currentMonth = "2026-12"; // sample data month; live data uses the current month
+  const sp = await searchParams;
+  const currentMonth = new Date().toISOString().slice(0, 7);
   const providers: TelecomProviderKey[] = ["bell", "rogers"];
+  // Session client: the commission tables' policies admit admins only.
+  const db = await createSupabaseServerClient();
+  const [{ data: cfgRows }, { data: saleRows }, { data: payRows }] = await Promise.all([
+    db.from("telecom_commission_settings").select("*"),
+    db.from("telecom_commission_sales").select("*").order("created_at", { ascending: false }).limit(5000),
+    db.from("telecom_commission_payments").select("*").order("received_on", { ascending: false }).limit(5000),
+  ]);
+  const configs = new Map((cfgRows ?? []).map((r) => [r.provider as string, mapCommissionConfig(r)]));
+  const sales = mapCommissionSales(saleRows ?? []);
+  const payments = mapCommissionPayments(payRows ?? []);
   return (
     <>
-      <PageHeader title="Commission Dashboard" subtitle="Admin only · Winsalot Corp. partner commission · sample data" />
+      <PageHeader title="Commission Dashboard" subtitle="Admin only · Winsalot Corp. partner commission" />
+      <Notice ok={sp.ok} error={sp.error} />
       <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-        Sample figures for layout review. These are corporate partner commissions, kept separate from employee payroll and agent incentives, and are never shown to agents or clients.
+        Corporate partner commissions, kept separate from employee payroll and agent incentives, and never shown to agents or clients. Sales are added automatically when an admin records a confirmed sale on a referral.
       </p>
       <div className="space-y-8">
         {providers.map((p) => {
-          const report = buildProviderReport({ provider: p, config: PARTNER_COMMISSION_DEFAULTS[p], sales: MOCK_PARTNER_SALES, payments: MOCK_PARTNER_PAYMENTS, currentMonth });
+          const report = buildProviderReport({ provider: p, config: configs.get(p) ?? null, sales: sales.filter((x) => x.provider === p), payments: payments.filter((x) => x.provider === p), currentMonth });
           const accent = TELECOM_PROVIDERS[p].accent;
           return (
             <section key={p} className="rounded-xl border bg-white" style={{ borderColor: accent }}>
@@ -97,6 +115,41 @@ export default async function Page() {
                   </div>
                 </div>
               )}
+              <div className="grid gap-5 border-t p-4 text-xs lg:grid-cols-3">
+                <form action={recordPartnerPaymentAction} className="space-y-2">
+                  <h3 className="text-sm font-semibold">Record a payment received</h3>
+                  <input type="hidden" name="provider" value={p} />
+                  <div className="flex flex-wrap gap-2">
+                    <input name="amount" required inputMode="decimal" placeholder="Amount (CAD, negative = chargeback)" className={`${input} w-56`} />
+                    <input name="forMonth" required placeholder="For month YYYY-MM" className={`${input} w-36`} />
+                    <input type="date" name="receivedOn" required className={input} />
+                    <input name="statementRef" placeholder="Statement ref" className={input} />
+                    <input name="note" placeholder="Note" className={input} />
+                  </div>
+                  <button className={smallBtn}>Record payment</button>
+                </form>
+                <form action={saveCommissionSettingsAction} className="space-y-2 lg:col-span-2">
+                  <h3 className="text-sm font-semibold">{configs.get(p) ? "Edit structure" : `Set the confirmed ${TELECOM_PROVIDERS[p].name} structure`}</h3>
+                  <input type="hidden" name="provider" value={p} />
+                  <div className="flex flex-wrap items-start gap-2">
+                    <input name="base" required inputMode="decimal" defaultValue={configs.get(p) ? (configs.get(p)!.baseCents / 100).toFixed(2) : ""} placeholder="Base per sale (CAD)" className={`${input} w-40`} />
+                    <select name="method" defaultValue={configs.get(p)?.method ?? "retroactive"} className={input}><option value="retroactive">Retroactive tier</option><option value="marginal">Marginal tier</option></select>
+                    <textarea name="tiers" required rows={3} defaultValue={(configs.get(p)?.tiers ?? []).map((t) => `${t.minSales} ${t.multiplierBp / 100}`).join("\n")} placeholder={"One tier per line: starting sales, percent\n1 100\n11 150"} className={`${input} w-56`} />
+                    <label className="flex items-center gap-1"><input type="checkbox" name="confirmed" defaultChecked={configs.get(p)?.confirmedByPartner ?? false} /> Confirmed by partner</label>
+                  </div>
+                  <button className={smallBtn}>Save structure</button>
+                </form>
+                {sales.filter((x) => x.provider === p && x.status === "confirmed").slice(0, 10).map((x) => (
+                  <form key={x.id} action={cancelCommissionSaleAction} className="flex flex-wrap items-center gap-2 lg:col-span-3">
+                    <input type="hidden" name="id" value={x.id} />
+                    <span className="tabular-nums">Sale confirmed {x.confirmedOn}</span>
+                    <input type="date" name="date" required className={input} />
+                    <input name="adjustment" inputMode="decimal" placeholder="Adjustment (CAD)" className={`${input} w-32`} />
+                    <input name="note" placeholder="Reason" className={input} />
+                    <button className={smallBtn}>Cancel sale</button>
+                  </form>
+                ))}
+              </div>
             </section>
           );
         })}

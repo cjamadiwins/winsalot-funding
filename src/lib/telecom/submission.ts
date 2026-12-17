@@ -136,10 +136,13 @@ export function buildPartnerEmailText(args: {
 }): { subject: string; body: string } {
   const d = args.draft;
   const provider = d.provider === "bell" ? "Bell Business" : "Rogers Business";
+  const tag = d.provider === "bell" ? "BELL" : "ROGERS";
   const body = [
     `Hello ${args.partnerName},`,
     "",
-    `Please find a customer referral for ${provider} (reference ${args.submissionRef}). The customer has agreed to share their details with you; consent was recorded ${d.consentRecordedAt ?? ""}.`,
+    `PROVIDER: ${provider.toUpperCase()}`,
+    "",
+    `Please find a customer referral for ${provider} (reference ${args.submissionRef}). The customer is interested in ${provider} services only. The customer has agreed to share their details with you; consent was recorded ${d.consentRecordedAt ?? ""}.`,
     "",
     `Business: ${d.businessName}`,
     `Contact: ${d.contactName}`,
@@ -154,5 +157,5 @@ export function buildPartnerEmailText(args: {
     args.sentByName,
     "Winsalot Corp.",
   ].join("\n");
-  return { subject: `Customer referral ${args.submissionRef} - ${provider} - ${d.businessName}`, body };
+  return { subject: `[${tag}] Customer referral ${args.submissionRef} - ${provider} - ${d.businessName}`, body };
 }
