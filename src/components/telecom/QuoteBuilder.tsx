@@ -3,6 +3,7 @@
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
+import { ServiceAvailabilityButton } from "./ServiceAvailabilityChecker";
 import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
@@ -223,6 +224,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
 
               </div>
               <div className="px-4 pt-3">
+                <div className="mb-3"><ServiceAvailabilityButton provider={p} /></div>
                 {!(p === "bell" && (province === "AB" || province === "BC")) && <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />}
                 {p === "bell" && landline.some((l) => l.signupCreditCents && l.creditConfirmed && !l.noCreditProvinces?.includes(province)) && <LandlineCreditBanner />}
               </div>
