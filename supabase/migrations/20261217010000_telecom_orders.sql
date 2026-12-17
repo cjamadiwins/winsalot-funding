@@ -1,5 +1,5 @@
 -- Business Telecom, migration 5: customer orders (Submit Order).
--- STATUS: NOT APPLIED. Review, run in a Supabase branch first, then apply with admin approval.
+-- STATUS: NOT APPLIED. Verified locally (PGlite + RLS tests) and read-only against production schema; apply only with admin approval (no paid branch).
 -- ADDITIVE ONLY: new telecom_ tables with RLS. No existing table, column, policy or
 -- function is altered. Requires 20261216000000_telecom_foundation.sql and
 -- 20261216000100_telecom_quotes_referrals.sql first.
