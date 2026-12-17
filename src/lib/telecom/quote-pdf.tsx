@@ -62,6 +62,7 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           <Text style={s.provName}>{p.providerName}</Text>
         </View>
       )}
+      {(p.optionCount ?? 1) > 1 ? <Text style={[s.small, { fontWeight: 700, marginTop: 4 }]}>Option {p.optionIndex} of {p.optionCount}{p.optionLabel ? ` - ${p.optionLabel}` : ""}</Text> : null}
       {p.internetRows.map((r) => (
         <View key={r.label} style={s.row}><Text>{r.label}</Text><Text>{r.value}</Text></View>
       ))}
@@ -75,6 +76,14 @@ function Provider({ p }: { p: QuoteDocProvider }) {
         <View key={t.name} style={s.row}><Text>{t.name}</Text><Text>{t.amount}</Text></View>
       ))}
       <View style={s.total}><Text>Monthly total (incl. tax)</Text><Text>{p.monthlyTotal}</Text></View>
+      {p.oneTime ? (
+        <View>
+          <Text style={[s.small, { fontWeight: 700 }]}>One-time charges</Text>
+          {p.oneTime.rows.map((r) => <View key={r.label} style={s.row}><Text>{r.label}</Text><Text>{r.amount}</Text></View>)}
+          {p.oneTime.taxes.map((t) => <View key={t.name} style={s.row}><Text>{t.name}</Text><Text>{t.amount}</Text></View>)}
+          <View style={s.total}><Text>One-time total (incl. tax)</Text><Text>{p.oneTime.total}</Text></View>
+        </View>
+      ) : null}
       <Text style={s.small}>{p.term}</Text>
       {p.credits.map((c) => <Text key={c.text} style={s.small}>{c.text}</Text>)}
       {(p.promotions ?? []).map((n) => <Text key={n.id} style={s.small}>{n.detail}</Text>)}
@@ -114,7 +123,8 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
         </View>
 
         <Text style={s.sectionTitle}>{doc.providers.length > 1 ? "Your options" : "Your quotation"}</Text>
-        {doc.providers.map((p) => <Provider key={p.provider} p={p} />)}
+        {doc.alternativesNote ? <Text style={[s.small, { fontWeight: 700 }]}>{doc.alternativesNote}</Text> : null}
+        {doc.providers.map((p, i) => <Provider key={`${p.provider}-${i}`} p={p} />)}
         {doc.comparison ? <Text style={[s.small, { marginTop: 8, fontWeight: 700 }]}>{doc.comparison}</Text> : null}
 
         <Text style={[s.small, { marginTop: 14 }]}>{doc.disclaimer}</Text>

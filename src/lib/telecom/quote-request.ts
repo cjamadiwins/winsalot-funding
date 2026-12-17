@@ -15,6 +15,8 @@ function selection(v: unknown): ProviderSelection {
   const lines = Array.isArray(o.mobileLines) ? o.mobileLines : [];
   return {
     internetId: typeof o.internetId === "string" ? str(o.internetId, 64) : null,
+    internetIds: Array.isArray(o.internetIds) ? [...new Set(o.internetIds.map((v) => str(v, 64)).filter(Boolean))].slice(0, 20) : [],
+    layout: o.layout === "separate" ? "separate" : "combined",
     mobileLines: lines
       .map((l) => ({ planId: str((l as Record<string, unknown>)?.planId, 64), qty: qty((l as Record<string, unknown>)?.qty) }))
       .filter((l) => l.planId && l.qty > 0)
@@ -23,7 +25,7 @@ function selection(v: unknown): ProviderSelection {
   };
 }
 
-export function parseQuoteBody(json: unknown): { ok: true; value: { customer: QuoteCustomer; input: Omit<QuoteInput, "asOf">; leadId: string | null } } | { ok: false; error: string } {
+export function parseQuoteBody(json: unknown): { ok: true; value: { customer: QuoteCustomer; input: Omit<QuoteInput, "asOf">; leadId: string | null; reviseOf: string | null } } | { ok: false; error: string } {
   if (!json || typeof json !== "object") return { ok: false, error: "Invalid request." };
   const o = json as Record<string, unknown>;
   if (!PROVINCES.includes(o.province as ProvinceCode)) return { ok: false, error: "Unsupported province." };
@@ -32,10 +34,12 @@ export function parseQuoteBody(json: unknown): { ok: true; value: { customer: Qu
   const sel = (o.selections && typeof o.selections === "object" ? o.selections : {}) as Record<string, unknown>;
   const bill = typeof o.currentMonthlyBillCents === "number" && Number.isInteger(o.currentMonthlyBillCents) && o.currentMonthlyBillCents >= 0 && o.currentMonthlyBillCents < 10_000_000 ? o.currentMonthlyBillCents : null;
   const leadId = typeof o.leadId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.leadId) ? o.leadId.toLowerCase() : null;
+  const reviseOf = typeof o.reviseOf === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.reviseOf) ? o.reviseOf.toLowerCase() : null;
   return {
     ok: true,
     value: {
       leadId,
+      reviseOf,
       customer: {
         businessName: str(c.businessName, 120),
         contactName: str(c.contactName, 120),

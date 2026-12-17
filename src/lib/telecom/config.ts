@@ -60,7 +60,7 @@ export const TELECOM_NOT_DEALER_NOTICE =
 // Branding printed on every customer-facing quotation and email. This is
 // descriptive wording only; it is never combined with a claim that Winsalot
 // is an authorized dealer (TELECOM_NOT_DEALER_NOTICE stays on every artefact).
-export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions", "Bell and Rogers Sales Partner"] as const;
+export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions, a Bell and Rogers sales partner"] as const;
 
 export type TelecomNavLink = { label: string; href: string };
 

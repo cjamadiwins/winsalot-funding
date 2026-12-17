@@ -66,6 +66,15 @@ export function createSupabaseTelecomRepo(db: SupabaseClient): TelecomRepo {
       }).eq("id", id).eq("status", "draft");
       check(error, "quote update");
     },
+    async markQuoteResent(id, p) {
+      const { error } = await db.from("telecom_quotes").update({ email_id: p.emailId, updated_at: p.at }).eq("id", id).in("status", ["sent", "delivered", "opened"]);
+      check(error, "quote resend");
+    },
+    async countQuoteResends(id) {
+      const { count, error } = await db.from("telecom_audit_log").select("id", { count: "exact", head: true }).eq("entity_type", "quote").eq("entity_id", id).eq("action", "resent");
+      check(error, "resend count");
+      return count ?? 0;
+    },
     async recordQuoteOutcome(id, p) {
       const { error } = await db.from("telecom_quotes").update({ status: p.status, next_follow_up_on: null, updated_at: p.at }).eq("id", id).in("status", ["sent", "delivered", "opened"]);
       check(error, "quote response");

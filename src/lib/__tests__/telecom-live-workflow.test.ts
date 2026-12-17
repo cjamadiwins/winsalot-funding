@@ -50,6 +50,8 @@ class MemRepo implements TelecomRepo {
   }
   async getQuote(id: string) { return this.quotes.get(id) ?? null; }
   async markQuoteSent(id: string, p: { sentAt: string; emailId: string }) { Object.assign(this.quotes.get(id)!, { status: "sent", sentAt: p.sentAt, emailId: p.emailId }); }
+  async markQuoteResent(id: string, p: { emailId: string }) { this.quotes.get(id)!.emailId = p.emailId; }
+  async countQuoteResends(id: string) { return this.audits.filter((a) => a.entityId === id && a.action === "resent").length; }
   async recordQuoteOutcome(id: string, p: { status: "accepted" | "declined" }) { this.quotes.get(id)!.status = p.status; }
   async recordQuoteFollowUp(id: string, p: { followUpsDone: number }) { this.quotes.get(id)!.followUpsDone = p.followUpsDone; }
   async getReferral(id: string) { return this.referrals.get(id) ?? null; }
@@ -339,7 +341,7 @@ describe("branding and customer email", () => {
     const html = buildQuoteEmailHtml(doc, "Test Agent", { siteUrl: "https://example.test/", unsubscribeUrl: "https://example.test/unsubscribe/abc" });
     for (const body of [text, html]) {
       expect(body).toContain("On behalf of Sarsh Solutions");
-      expect(body).toContain("Bell and Rogers Sales Partner");
+      expect(body).toContain("a Bell and Rogers sales partner");
       expect(body).toContain("not presented as a directly authorized Bell or Rogers dealer");
       expect(body).toContain("CA$600.00 bill credit applied to your Rogers account.");
       expect(body).toContain("/unsubscribe/abc");
@@ -457,12 +459,10 @@ describe("provinces", () => {
   });
   it("Rogers is offered only where its pricing and availability are confirmed (Ontario internet)", () => {
     expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "ON", "2026-12-17")).toBe(true);
-    expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "AB", "2026-12-17")).toBe(false);
-    expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", "ON", "2026-12-17")).toEqual([]); // unconfirmed -> hidden
-    expect(buildQuote({ province: "ON", mode: "rogers", asOf: "2026-12-17", selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }] } } }, MOCK_CATALOGUE).quotes[0].errors.join(" ")).toMatch(/not offered/);
-    // side by side in Alberta quietly becomes a Bell quotation; Rogers-only is refused
-    const cmp = mkDoc("AB", "compare", { bell: { internetId: "bell-abbc-1500" }, rogers: { internetId: "rogers-1500-fttb" } });
-    expect(cmp.providers.map((p) => p.provider)).toEqual(["bell"]);
+    // Rogers Mobility is offered in every active province; Rogers INTERNET only in Ontario.
+    expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "AB", "2026-12-17")).toBe(true);
+    expect(itemsFor(MOCK_CATALOGUE, "rogers", "internet", "AB", "2026-12-17")).toEqual([]);
+    expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", "AB", "2026-12-17").length).toBe(3);
     expect(mkDoc("AB", "rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].errors.length).toBeGreaterThan(0);
   });
 });
