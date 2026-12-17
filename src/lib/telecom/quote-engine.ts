@@ -64,7 +64,7 @@ export type QuoteLine = {
   totalCents: number;
 };
 
-export type QuoteCredit = { label: string; cents: number; month: number | null; applied: boolean; reason?: string };
+export type QuoteCredit = { label: string; cents: number; month: number | null; applied: boolean; reason?: string; itemId?: string; kind?: CatalogueItem["kind"] };
 
 export type ProviderQuote = {
   provider: ProviderKey;
@@ -184,8 +184,10 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   for (const a of added) {
     const it = a.item;
     if (it.signupCreditCents == null) continue;
-    if (!it.creditConfirmed) { q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents, month: it.creditMonth, applied: false, reason: "Not confirmed" }); continue; }
-    q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents * a.qty, month: it.creditMonth, applied: true });
+    if (!it.creditConfirmed) { q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents, month: it.creditMonth, applied: false, reason: "Not confirmed", itemId: it.id, kind: it.kind }); continue; }
+    // A landline credit is ONE one-time credit per quotation, however many lines are quoted.
+    const cents = it.kind === "landline" ? it.signupCreditCents : it.signupCreditCents * a.qty;
+    q.credits.push({ label: `${it.name} sign-up credit`, cents, month: it.creditMonth, applied: true, itemId: it.id, kind: it.kind });
   }
   for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit to be confirmed.`);
   q.appliedCreditsCents = q.credits.filter((c) => c.applied).reduce((s, c) => s + c.cents, 0);

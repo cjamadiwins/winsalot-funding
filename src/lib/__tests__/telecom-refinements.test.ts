@@ -66,8 +66,10 @@ describe("promotional credit placement", () => {
     expect(withInternet.appliedCreditsCents).toBe(35000);
     expect(withInternet.subtotalCents).toBe(MOCK_CATALOGUE.items.find((i) => i.id === "bell-on-1000")!.monthlyCents);
   });
-  it("landline and mobility carry no promotional credit", () => {
-    for (const i of MOCK_CATALOGUE.items.filter((x) => x.kind !== "internet")) expect([i.id, i.signupCreditCents]).toEqual([i.id, null]);
+  it("mobility carries no credit; the landline has the one-time CA$150 credit on the second invoice", () => {
+    for (const i of MOCK_CATALOGUE.items.filter((x) => x.kind === "mobility")) expect([i.id, i.signupCreditCents]).toEqual([i.id, null]);
+    const l = MOCK_CATALOGUE.items.find((x) => x.id === "bell-landline")!;
+    expect([l.signupCreditCents, l.creditMonth, l.creditConfirmed]).toEqual([15000, 2, true]);
   });
   it("banner copy and amounts", () => {
     expect(TELECOM_CREDIT_BANNERS.bell.amountCents).toBe(35000);

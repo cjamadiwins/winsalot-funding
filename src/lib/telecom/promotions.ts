@@ -60,6 +60,11 @@ export function creditText(cents: number): string {
   return `${cad(cents)} bill credit ${CREDIT_TIMING}`;
 }
 
+// One-time credit wording used for the Bell Business Landline credit.
+export function oneTimeCreditText(cents: number): string {
+  return `${cad(cents)} one-time bill credit ${CREDIT_TIMING}`;
+}
+
 function cad(cents: number): string {
   return `CA$${(cents / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

@@ -340,8 +340,8 @@ describe("branding and customer email", () => {
     const text = buildQuoteEmailText(doc, "Test Agent", { unsubscribeUrl: "https://example.test/unsubscribe/abc" }).body;
     const html = buildQuoteEmailHtml(doc, "Test Agent", { siteUrl: "https://example.test/", unsubscribeUrl: "https://example.test/unsubscribe/abc" });
     for (const body of [text, html]) {
-      expect(body).toContain("On behalf of Sarsh Solutions");
-      expect(body).toContain("a Bell and Rogers Sales Partner");
+      expect(body).toContain("Business Telecommunications Solutions");
+      expect(body).toContain("Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
       expect(body).toContain("not presented as a directly authorized Bell or Rogers dealer");
       expect(body).toContain("CA$600.00 bill credit applied to your second invoice on your Rogers account.");
       expect(body).toContain("/unsubscribe/abc");
@@ -507,7 +507,7 @@ describe("Rogers quotation matches the Bell template", () => {
     expect(html).toContain("#DA291C");
     expect(both.disclaimer).toBe(QUOTE_DISCLAIMER); // general disclaimer retained for the PDF footer
     expect(text).toContain("Winsalot Corp.");
-    expect(text).toContain("On behalf of Sarsh Solutions");
+    expect(text).toContain("on behalf of Sarsh Solutions");
   });
   it("a Rogers quote with no internet plan, an expired or inactive promotion, or another province gets no credit", () => {
     expect(mkDoc("ON", "rogers", { rogers: {} }).providers[0].promotions).toEqual([]);

@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
-import PromotionBanner from "./PromotionBanner";
-import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
+import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
 import { ALTERNATIVES_NOTE } from "@/lib/telecom/quote-document";
-import { applicablePromotions, promotionNotice, type Promotion } from "@/lib/telecom/promotions";
+import { applicablePromotions, oneTimeCreditText, promotionNotice, type Promotion } from "@/lib/telecom/promotions";
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteCustomer } from "@/lib/telecom/quote-document";
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -194,8 +194,11 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                     {mobile.map((m) => {
                       const qty = sel[p].mobileLines?.find((l) => l.planId === m.id)?.qty ?? 0;
                       return (
-                        <div key={m.id} className="mb-1 flex items-center justify-between gap-2">
-                          <span>{m.name} - {formatCents(m.monthlyCents)}</span>
+                        <div key={m.id} className="mb-2 flex items-start justify-between gap-2">
+                          <span>
+                            {m.name} - {formatCents(m.monthlyCents)}/month before tax
+                            <PlanFeatures item={m} />
+                          </span>
                           <input type="number" min={0} max={50} value={qty} aria-label={`${m.name} lines`} className="w-16 rounded-md border px-2 py-1"
                             onChange={(e) => {
                               const n = Math.max(0, Math.min(50, Number(e.target.value) || 0));
@@ -208,8 +211,11 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                   </div>
                 )}
                 {landline.length > 0 && (
-                  <label className="flex items-center justify-between gap-2">
-                    <span>Landline - {formatCents(landline[0].monthlyCents)}</span>
+                  <label className="flex items-start justify-between gap-2">
+                    <span>
+                      Landline - {formatCents(landline[0].monthlyCents)}/month before tax
+                      <PlanFeatures item={landline[0]} />
+                    </span>
                     <input type="number" min={0} max={50} value={sel[p].landlineQty ?? 0} aria-label="Landline lines" className="w-16 rounded-md border px-2 py-1"
                       onChange={(e) => update(p, { landlineQty: Math.max(0, Math.min(50, Number(e.target.value) || 0)) })} />
                   </label>
@@ -218,6 +224,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
               </div>
               <div className="px-4 pt-3">
                 <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />
+                {p === "bell" && landline.some((l) => l.signupCreditCents && l.creditConfirmed) && <LandlineCreditBanner />}
                 {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetIds?.[0], asOf: TODAY }).map(promotionNotice).map((n) => (
                   <p key={n.id} className="mb-2 text-xs font-semibold" style={{ color: accent }}>{n.detail} (applies to options that include internet)</p>
                 ))}
@@ -296,8 +303,11 @@ function OptionCard({ quote, index, count }: { quote: ProviderQuote; index: numb
       ))}
       {quote.lines.length > 0 && (
         <>
-          <div className="flex justify-between text-slate-600"><span>Tax</span><span className="tabular-nums">{formatCents(quote.taxCents)}</span></div>
-          <div className="mt-1 flex justify-between text-base font-bold"><span>Monthly total</span><span className="tabular-nums">{formatCents(quote.monthlyTotalCents)}</span></div>
+          <div className="flex justify-between border-t pt-1 text-slate-700"><span>Monthly price (before tax)</span><span className="tabular-nums">{formatCents(quote.subtotalCents)}</span></div>
+          {quote.taxes.map((t) => (
+            <div key={t.name} className="flex justify-between text-slate-600"><span>{t.name}</span><span className="tabular-nums">{formatCents(t.cents)}</span></div>
+          ))}
+          <div className="mt-1 flex justify-between text-base font-bold"><span>Monthly total (after tax)</span><span className="tabular-nums">{formatCents(quote.monthlyTotalCents)}</span></div>
           {quote.oneTimeTotalCents > 0 && <div className="flex justify-between text-slate-700"><span>One-time charges (incl. tax)</span><span className="tabular-nums">{formatCents(quote.oneTimeTotalCents)}</span></div>}
           {quote.monthlySavingsCents != null && (
             <div className="text-xs text-slate-600">{quote.monthlySavingsCents >= 0 ? "Saves" : "Costs"} {formatCents(Math.abs(quote.monthlySavingsCents))}/mo vs current bill</div>
@@ -311,10 +321,40 @@ function OptionCard({ quote, index, count }: { quote: ProviderQuote; index: numb
           <div>{TELECOM_INTERNET_BENEFITS.installLabel} - <s className="text-slate-500">{formatCents(TELECOM_INTERNET_BENEFITS.installWaivedCents[quote.provider])}</s> <b className="text-green-700">FREE</b></div>
         </div>
       )}
-      {quote.credits.map((c) => (
-        <div key={c.label} className="text-xs text-slate-600">{c.applied ? "Credit" : "Credit not applied"}: {c.label} {formatCents(c.cents)}{c.reason ? ` (${c.reason})` : ""}</div>
-      ))}
+      {quote.lines.some((l) => l.kind === "mobility" || l.kind === "landline") && (
+        <div className="mt-2 space-y-1 text-xs">
+          {quote.lines.filter((l) => l.kind !== "internet").map((l) => {
+            const item = MOCK_CATALOGUE.items.find((i) => i.id === l.itemId);
+            return item ? <div key={l.itemId}><div className="font-semibold">{l.label}</div><PlanFeatures item={item} /></div> : null;
+          })}
+        </div>
+      )}
+      {quote.credits.map((c) =>
+        c.kind === "landline" && c.applied ? (
+          <div key={c.label} className="mt-2 rounded-md border-2 border-emerald-600 bg-emerald-50 p-2 text-xs" data-bill-credit="landline">
+            <div className="text-sm font-bold text-emerald-700">{oneTimeCreditText(c.cents)}</div>
+            <div className="text-emerald-900">Not deducted from the monthly price.</div>
+          </div>
+        ) : (
+          <div key={c.label} className="text-xs text-slate-600">{c.applied ? "Credit" : "Credit not applied"}: {c.label} {formatCents(c.cents)}{c.reason ? ` (${c.reason})` : ""}</div>
+        ),
+      )}
       {[...quote.errors, ...quote.warnings].map((w) => <p key={w} className="mt-1 text-xs text-amber-800">{w}</p>)}
     </div>
+  );
+}
+
+// Feature lines for a mobility or landline plan. A highlighted feature (the
+// Rogers $55 plan's unlimited calling to 27 countries) is called out in green.
+function PlanFeatures({ item }: { item: CatalogueItem }) {
+  if (!item.features?.length) return null;
+  return (
+    <ul className="mt-0.5 space-y-0.5 text-xs">
+      {item.features.map((f) => (
+        <li key={f.text} className={f.highlight ? "rounded border-l-4 border-emerald-600 bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-900" : "text-slate-600"}>
+          {f.highlight ? "★ " : "• "}{f.text}
+        </li>
+      ))}
+    </ul>
   );
 }

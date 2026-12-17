@@ -3,8 +3,8 @@ import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from "@
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TELECOM_BRAND_LINES, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS } from "./config";
-import type { QuoteDocument, QuoteDocProvider } from "./quote-document";
+import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import { standardBrandLines, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
 // section carries its own accent colour and its logo ONLY when an approved
@@ -79,16 +79,35 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           ))}
         </View>
       ) : null}
+      {(p.planDetails ?? []).map((d) => (
+        <View key={d.plan} style={{ marginTop: 5 }}>
+          <Text style={{ fontSize: 9, fontWeight: 700 }}>{d.plan}</Text>
+          {d.features.map((f) =>
+            f.highlight ? (
+              <Text key={f.text} style={{ fontSize: 9, fontWeight: 700, color: "#14532d", backgroundColor: "#ecfdf5", borderLeftWidth: 2, borderLeftColor: "#15803d", paddingVertical: 2, paddingHorizontal: 5, marginTop: 2 }}>{`* ${f.text}`}</Text>
+            ) : (
+              <Text key={f.text} style={{ fontSize: 8.5, color: "#334155" }}>{`- ${f.text}`}</Text>
+            ),
+          )}
+        </View>
+      ))}
       {p.lines.map((l) => (
         <View key={l.label} style={s.row}><Text>{l.label} x {l.qty}</Text><Text>{l.total}</Text></View>
       ))}
       {p.discounts.map((d) => (
         <View key={d.label} style={s.row}><Text>{d.label}</Text><Text>{d.amount}</Text></View>
       ))}
+      <View style={[s.row, { borderTopWidth: 1, borderTopColor: "#e2e8f0", marginTop: 2 }]}><Text>Monthly price (before tax)</Text><Text>{p.subtotal}</Text></View>
       {p.taxes.map((t) => (
         <View key={t.name} style={s.row}><Text>{t.name}</Text><Text>{t.amount}</Text></View>
       ))}
-      <View style={s.total}><Text>Monthly total (incl. tax)</Text><Text>{p.monthlyTotal}</Text></View>
+      <View style={s.total}><Text>Monthly total (after tax)</Text><Text>{p.monthlyTotal}</Text></View>
+      {(p.billCredits ?? []).map((c) => (
+        <View key={c.text} style={{ marginTop: 6, padding: 6, backgroundColor: "#ecfdf5", borderWidth: 1.5, borderColor: "#15803d" }}>
+          <Text style={{ fontSize: 10, fontWeight: 700, color: "#15803d" }}>{c.text}</Text>
+          <Text style={{ fontSize: 8, color: "#14532d", marginTop: 1 }}>{c.note}</Text>
+        </View>
+      ))}
       {p.oneTime ? (
         <View>
           <Text style={[s.small, { fontWeight: 700 }]}>One-time charges</Text>
@@ -112,12 +131,12 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
     <Document title={`Quotation ${doc.ref}`} author="Winsalot Corp.">
       <Page size="LETTER" style={s.page}>
         <View style={s.header}>
-          <View style={s.brandRow}>
+          <View style={[s.brandRow, { maxWidth: 330 }]}>
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
             <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
             <View>
-              <Text style={s.brand}>{(doc.brandLines ?? [...TELECOM_BRAND_LINES])[0]}</Text>
-              {(doc.brandLines ?? [...TELECOM_BRAND_LINES]).slice(1).map((l) => <Text key={l} style={s.brandSub}>{l}</Text>)}
+              <Text style={s.brand}>{standardBrandLines()[0]}</Text>
+              {standardBrandLines().slice(1).map((l) => <Text key={l} style={s.brandSub}>{l}</Text>)}
             </View>
           </View>
           <View>
@@ -141,7 +160,7 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
         {doc.comparison ? <Text style={[s.small, { marginTop: 8, fontWeight: 700 }]}>{doc.comparison}</Text> : null}
 
         <Text style={[s.small, { marginTop: 14 }]}>{doc.disclaimer}</Text>
-        <Text style={s.footer} fixed>{doc.dealerNotice}</Text>
+        <Text style={s.footer} fixed>{TELECOM_NOT_DEALER_NOTICE}</Text>
       </Page>
     </Document>
   );

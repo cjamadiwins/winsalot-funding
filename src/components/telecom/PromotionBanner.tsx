@@ -1,5 +1,5 @@
 import ProviderLogo from "@/components/telecom/ProviderLogo";
-import { TELECOM_CREDIT_BANNER_TIMING, TELECOM_CREDIT_BANNERS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
+import { TELECOM_CREDIT_BANNER_TIMING, TELECOM_CREDIT_BANNERS, TELECOM_LANDLINE_CREDIT_BANNER, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { type Promotion } from "@/lib/telecom/promotions";
 import type { ProviderKey } from "@/lib/telecom/catalogue";
 
@@ -29,6 +29,23 @@ export default function PromotionBanner({ provider, promotions, asOf }: { provid
       <div className="text-2xl font-bold text-emerald-700">{bannerAmount(cents)} Bill Credit</div>
       <p className="mt-1 text-sm text-emerald-900">{TELECOM_CREDIT_BANNER_TIMING}</p>
       <p className="text-sm font-medium text-emerald-900">{cfg.qualifier}</p>
+    </div>
+  );
+}
+
+// Bell Business Landline: CA$150 one-time bill credit on the second invoice.
+// Same green banner as the internet credits; never deducted from the monthly price.
+export function LandlineCreditBanner() {
+  const meta = TELECOM_PROVIDERS.bell;
+  return (
+    <div className="mb-4 rounded-xl border-2 border-emerald-600 bg-emerald-50 p-4" data-credit-banner="bell-landline">
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-900">
+        <ProviderLogo provider="bell" />
+        <span>{meta.name}</span>
+      </div>
+      <div className="text-2xl font-bold text-emerald-700">{bannerAmount(TELECOM_LANDLINE_CREDIT_BANNER.amountCents)} One-Time Bill Credit</div>
+      <p className="mt-1 text-sm text-emerald-900">{TELECOM_CREDIT_BANNER_TIMING}</p>
+      <p className="text-sm font-medium text-emerald-900">{TELECOM_LANDLINE_CREDIT_BANNER.qualifier}</p>
     </div>
   );
 }

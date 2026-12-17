@@ -2,10 +2,10 @@
 // body are both generated from this, so what the customer reads in the email
 // and in the PDF can never disagree. Prices always come from the quote engine
 // run against the catalogue - never from client-supplied numbers.
-import { formatCents, itemsFor, type Catalogue, type ProviderKey, type ProvinceCode } from "./catalogue";
+import { formatCents, itemsFor, type Catalogue, type PlanFeature, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type ProviderQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
 import { TELECOM_BRAND_LINES, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
-import { applicablePromotions, creditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
+import { applicablePromotions, creditText, oneTimeCreditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
   businessName: string;
@@ -43,6 +43,12 @@ export type QuoteDocProvider = {
   optionIndex?: number; // 1-based within this provider
   optionCount?: number; // options for this provider
   oneTime?: { rows: { label: string; amount: string }[]; taxes: { name: string; amount: string }[]; total: string };
+  // Mobility / landline plan features (e.g. the Rogers $55 plan's unlimited
+  // calling to 27 countries, highlighted). Optional so older frozen quotations still render.
+  planDetails?: { plan: string; features: PlanFeature[] }[];
+  // One-time bill credits on non-internet services (Bell Business Landline).
+  // Shown in green; never deducted from the monthly price above.
+  billCredits?: { text: string; note: string }[];
   // Informational provider promotions (never change the totals above).
   // Optional so quotations frozen before promotions existed still render.
   promotions?: PromotionNotice[];
@@ -78,6 +84,15 @@ export type QuoteRequestSnapshot = {
   selections: QuoteInput["selections"];
   currentMonthlyBillCents?: number | null;
 };
+
+export const BILL_CREDIT_NOT_DEDUCTED_NOTE = "This one-time credit is applied to your bill; it is not deducted from the monthly price.";
+
+// The standard branding block and dealer notice are ALWAYS rendered from the
+// current configuration, so a quotation frozen before a branding change is
+// still sent (or re-sent) with the standard branding.
+export function standardBrandLines(): string[] {
+  return [...TELECOM_BRAND_LINES];
+}
 
 export const ALTERNATIVES_NOTE = "The options below are alternatives - please choose one. Their monthly prices are not added together.";
 
@@ -156,6 +171,11 @@ export function buildQuoteDocument(args: {
           ],
         }
       : undefined;
+    const planDetails = q.lines
+      .map((l) => ({ plan: l.qty > 1 ? `${l.label} x ${l.qty}` : l.label, features: catalogue.items.find((i) => i.id === l.itemId)?.features ?? [] }))
+      .filter((d) => d.features.length > 0);
+    const isBillCredit = (c: (typeof q.credits)[number]) => c.kind === "landline" && c.applied;
+    const billCredits = q.credits.filter(isBillCredit).map((c) => ({ text: oneTimeCreditText(c.cents), note: BILL_CREDIT_NOT_DEDUCTED_NOTE }));
     return {
       provider: q.provider,
       providerName: meta.name,
@@ -166,7 +186,7 @@ export function buildQuoteDocument(args: {
       subtotal: formatCents(q.subtotalCents),
       taxes: q.taxes.map((t) => ({ name: t.name, amount: formatCents(t.cents) })),
       monthlyTotal: formatCents(q.monthlyTotalCents),
-      credits: q.credits.map((c) => ({ text: `${c.label}: ${formatCents(c.cents)}${c.month === 2 ? " - applied to your second invoice" : c.month ? ` (month ${c.month})` : ""}${c.applied ? "" : " - not applied until confirmed"}`, applied: c.applied })),
+      credits: q.credits.filter((c) => !isBillCredit(c)).map((c) => ({ text: `${c.label}: ${formatCents(c.cents)}${c.month === 2 ? " - applied to your second invoice" : c.month ? ` (month ${c.month})` : ""}${c.applied ? "" : " - not applied until confirmed"}`, applied: c.applied })),
       savingsText:
         q.monthlySavingsCents == null ? null : `${q.monthlySavingsCents >= 0 ? "Saves" : "Costs"} ${formatCents(Math.abs(q.monthlySavingsCents))} per month compared with your current bill`,
       term: quoteTermText(q),
@@ -174,6 +194,8 @@ export function buildQuoteDocument(args: {
       notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit to be confirmed/.test(w)) : q.warnings,
       errors: q.errors,
       promotions: promoNotices,
+      ...(planDetails.length ? { planDetails } : {}),
+      ...(billCredits.length ? { billCredits } : {}),
       ...(benefits ? { benefits } : {}),
       optionLabel: q.optionLabel,
       optionIndex,
@@ -208,7 +230,7 @@ export function buildQuoteDocument(args: {
     previewReason: result.issuable ? null : (result.notice ?? "This quotation has errors or missing selections."),
     disclaimer: result.disclaimer,
     dealerNotice: TELECOM_NOT_DEALER_NOTICE,
-    brandLines: [...TELECOM_BRAND_LINES],
+    brandLines: standardBrandLines(),
     ...(providers.some((p) => (p.optionCount ?? 1) > 1) ? { alternativesNote: ALTERNATIVES_NOTE } : {}),
     ...(args.revisionOf ? { revisionOf: args.revisionOf } : {}),
     request: { province: input.province, mode: input.mode, selections: input.selections, currentMonthlyBillCents: input.currentMonthlyBillCents ?? null },
@@ -250,7 +272,7 @@ export function quoteEmailSubject(doc: Pick<QuoteDocument, "ref" | "providers">)
 // Plain-text email body (also the plain-text part of the HTML email).
 export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts: { unsubscribeUrl?: string } = {}): { subject: string; body: string } {
   const names = doc.providers.map((p) => p.providerName).join(" and ");
-  const brand = doc.brandLines ?? [...TELECOM_BRAND_LINES];
+  const brand = standardBrandLines();
   const promos = doc.providers.flatMap((p) => (p.promotions ?? []).map((n) => n.detail));
   const lines = [
     `Hello ${doc.customer.contactName},`,
@@ -259,7 +281,9 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     "",
     ...(doc.alternativesNote ? [doc.alternativesNote, ""] : []),
     ...doc.providers.flatMap((p) => [
-      `${optionTitle(p)}: ${p.monthlyTotal} per month including tax${p.term ? ` (${p.term})` : ""}${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`,
+      `${optionTitle(p)}: ${p.subtotal} per month before tax${p.taxes.length ? ` + ${p.taxes.map((t) => `${t.name} ${t.amount}`).join(" + ")}` : ""} = ${p.monthlyTotal} per month after tax${p.term ? ` (${p.term})` : ""}${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`,
+      ...(p.planDetails ?? []).flatMap((d) => [`  ${d.plan}:`, ...d.features.map((f) => `  - ${f.highlight ? `**${f.text}**` : f.text}`)]),
+      ...(p.billCredits ?? []).map((c) => `  - ${c.text}. ${c.note}`),
       ...(p.benefits ? [`  ${p.benefits.heading}:`, ...p.benefits.items.map((i) => `  - ${i.label} - ${i.strike ? `${i.strike} ` : ""}${i.value}`)] : []),
     ]),
     ...(doc.comparison ? ["", doc.comparison] : []),
@@ -273,7 +297,7 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     senderName,
     ...brand,
     "",
-    doc.dealerNotice,
+    TELECOM_NOT_DEALER_NOTICE,
     ...(opts.unsubscribeUrl ? ["", `To stop receiving emails from us, unsubscribe: ${opts.unsubscribeUrl}`] : []),
   ];
   return { subject: quoteEmailSubject(doc), body: lines.join("\n") };
@@ -285,7 +309,7 @@ const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;"
 // `siteUrl`), per-provider price summary, promotion highlight, brand lines,
 // not-a-dealer notice and an unsubscribe link. Mirrors buildQuoteEmailText.
 export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts: { siteUrl: string; unsubscribeUrl?: string }): string {
-  const brand = doc.brandLines ?? [...TELECOM_BRAND_LINES];
+  const brand = standardBrandLines();
   const site = opts.siteUrl.replace(/\/$/, "");
   const cards = doc.providers
     .map((p) => {
@@ -297,16 +321,32 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
       const benefits = p.benefits
         ? `<div style="margin-top:8px;padding:8px;background:#f8fafc;border-left:3px solid ${meta.accent};border-radius:4px"><div style="font-size:13px;font-weight:bold;margin-bottom:4px">${esc(p.benefits.heading)}</div>${p.benefits.items.map((i) => `<div style="font-size:13px">${esc(i.label)} &mdash; ${i.strike ? `<s style="color:#64748b">${esc(i.strike)}</s> ` : ""}<strong${i.free ? ' style="color:#15803d"' : ""}>${esc(i.value)}</strong></div>`).join("")}</div>`
         : "";
-      const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("");
+      const planDetails = (p.planDetails ?? [])
+        .map(
+          (d) =>
+            `<div style="margin-top:8px"><div style="font-size:13px;font-weight:bold">${esc(d.plan)}</div>${d.features
+              .map((f) =>
+                f.highlight
+                  ? `<div style="font-size:13px;margin-top:3px;padding:4px 8px;background:#ecfdf5;border-left:3px solid #15803d;color:#14532d;font-weight:bold">&#9733; ${esc(f.text)}</div>`
+                  : `<div style="font-size:13px;color:#334155">&bull; ${esc(f.text)}</div>`,
+              )
+              .join("")}</div>`,
+        )
+        .join("");
+      const billCredits = (p.billCredits ?? [])
+        .map((c) => `<div style="margin-top:8px;padding:8px;background:#ecfdf5;border:2px solid #15803d;border-radius:6px"><div style="font-size:14px;font-weight:bold;color:#15803d">${esc(c.text)}</div><div style="font-size:12px;color:#14532d;margin-top:2px">${esc(c.note)}</div></div>`)
+        .join("");
+      const priceRows = `<tr><td style="padding-top:6px;color:#475569">Monthly price (before tax)</td><td style="padding-top:6px;text-align:right">${esc(p.subtotal)}</td></tr>${p.taxes.map((t) => `<tr><td style="padding:2px 0;color:#475569">${esc(t.name)}</td><td style="padding:2px 0;text-align:right">${esc(t.amount)}</td></tr>`).join("")}`;
+      const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("") + priceRows;
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
 <img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.providerName)}" height="32" style="height:32px;display:block;margin-bottom:8px">
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
-<table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (incl. tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
-${benefits}${oneTime}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
+<table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (after tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
+${planDetails}${billCredits}${benefits}${oneTime}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
-<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(brand[0] ?? "Winsalot Corp.")}</strong></div>
+<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(brand[0] ?? "Winsalot Corp.")}</strong>${brand[1] ? `<div style="font-size:13px;color:#475569;margin-top:2px">${esc(brand[1])}</div>` : ""}</div>
 <p>Hello ${esc(doc.customer.contactName)},</p>
 <p>Thank you for your interest. Your business quotation <strong>${esc(doc.ref)}</strong> is below and attached as a PDF.</p>
 ${doc.alternativesNote ? `<p style="font-size:13px;background:#f1f5f9;padding:8px;border-radius:6px"><strong>${esc(doc.alternativesNote)}</strong></p>` : ""}
@@ -316,7 +356,7 @@ ${doc.validUntil ? `<p style="font-size:13px">This quotation is valid until ${es
 <p style="font-size:12px;color:#475569">${esc(doc.disclaimer)}</p>
 <p>Reply to this email with any questions, or to let us know you would like to proceed.</p>
 <p>${esc(senderName)}<br>${brand.map(esc).join("<br>")}</p>
-<p style="font-size:11px;color:#94a3b8">${esc(doc.dealerNotice)}</p>
+<p style="font-size:11px;color:#94a3b8">${esc(TELECOM_NOT_DEALER_NOTICE)}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;
 }
