@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 // so an agent only ever sees their own quotations.
 export default async function Page({ searchParams }: { searchParams: Promise<{ quote?: string; lead?: string; provider?: string; ok?: string; error?: string }> }) {
   const sp = await searchParams;
-  await requireTelecomUser();
+  const access = await requireTelecomUser();
   const db = await createSupabaseServerClient();
   const filter = parseProviderFilter(sp.provider);
 
@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       <>
         <PageHeader title="Submit Order" subtitle={`From accepted quotation ${data.ref} · ${doc.customer.businessName}`} />
         <Notice ok={sp.ok} error={sp.error} />
-        <OrderForm quoteId={data.id as string} leadId={(data.lead_id as string) ?? null} document={doc} provider={provider} />
+        <OrderForm quoteId={data.id as string} leadId={(data.lead_id as string) ?? null} document={doc} provider={provider} isAdmin={access.level === "admin"} />
       </>
     );
   }

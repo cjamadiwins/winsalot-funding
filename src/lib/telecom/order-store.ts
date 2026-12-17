@@ -21,14 +21,17 @@ export function mapOrder(r: Row, submittedByName = ""): OrderRow {
     id: r.id as string, ref: r.ref as string, provider: r.provider as ProviderKey, quoteId: r.quote_id as string, leadId: str(r.lead_id),
     details: r.details as OrderDetails, snapshot: r.snapshot as OrderSnapshot, status: r.status as OrderStatus,
     submittedBy: r.submitted_by as string, submittedByName, submittedAt: r.submitted_at as string,
+    isTest: r.is_test === true,
     ackEmailId: str(r.ack_email_id), ackSentAt: str(r.ack_sent_at), ackError: str(r.ack_error),
-    forwardedAt: str(r.forwarded_at), forwardEmailId: str(r.forward_email_id),
+    forwardedAt: str(r.forwarded_at), forwardEmailId: str(r.forward_email_id), forwardError: str(r.forward_error),
+    adminNotifiedAt: str(r.admin_notified_at), adminNotifyEmailId: str(r.admin_notify_email_id), adminNotifyError: str(r.admin_notify_error),
   };
 }
 
 const PATCH_COLUMNS: Record<string, string> = {
   status: "status", ackEmailId: "ack_email_id", ackSentAt: "ack_sent_at", ackError: "ack_error",
-  forwardedAt: "forwarded_at", forwardedBy: "forwarded_by", forwardEmailId: "forward_email_id", cancelledReason: "cancelled_reason",
+  forwardedAt: "forwarded_at", forwardedBy: "forwarded_by", forwardEmailId: "forward_email_id", forwardError: "forward_error", cancelledReason: "cancelled_reason",
+  adminNotifiedAt: "admin_notified_at", adminNotifyEmailId: "admin_notify_email_id", adminNotifyError: "admin_notify_error",
 };
 
 async function userName(db: SupabaseClient, id: string): Promise<string> {
@@ -61,7 +64,7 @@ export function createSupabaseOrderRepo(db: SupabaseClient): OrderRepo {
     },
     async insertOrder(a) {
       const { data, error } = await db.from("telecom_orders").insert({
-        provider: a.provider, quote_id: a.quoteId, lead_id: a.leadId, customer_email: a.customerEmail, details: a.details, snapshot: a.snapshot, submitted_by: a.submittedBy,
+        provider: a.provider, quote_id: a.quoteId, lead_id: a.leadId, customer_email: a.customerEmail, details: a.details, snapshot: a.snapshot, submitted_by: a.submittedBy, is_test: a.isTest,
       }).select("id, ref").single();
       check(error, "order insert");
       return { id: data!.id as string, ref: data!.ref as string };
@@ -90,6 +93,10 @@ export function createSupabaseOrderRepo(db: SupabaseClient): OrderRepo {
       for (const [k, v] of Object.entries(patch)) if (PATCH_COLUMNS[k]) row[PATCH_COLUMNS[k]] = v;
       const { error } = await db.from("telecom_orders").update(row).eq("id", id);
       check(error, "order update");
+    },
+    async getEmailStatus(emailId) {
+      const { data } = await db.from("leadgen_emails").select("status, delivered_at, opened_at").eq("id", emailId).maybeSingle();
+      return data ?? null;
     },
     async countAudit(entityId, action) {
       const { count, error } = await db.from("telecom_audit_log").select("id", { count: "exact", head: true }).eq("entity_type", "order").eq("entity_id", entityId).eq("action", action);

@@ -155,14 +155,18 @@ describe("partner email", () => {
     const f = cleanOrderForm(goodForm);
     const snap = snapshotFromQuote(doc("bell", { bell: { landlineQty: 1 } }), "bell", 1)!;
     const { consentGiven: _c, optionIndex: _o, ...rest } = f; void _c; void _o;
-    const { subject, body } = buildOrderPartnerEmailText({ partnerName: "Mr. Singh", ref: "ORD-1", details: { ...rest, consentRecordedAt: "2026-12-17T10:00:00Z" }, snapshot: snap, submittedAt: "2026-12-17T10:00:00Z", submittedBy: "Agent A", senderName: "Admin" });
-    expect(subject).toBe("[BELL] New order ORD-1 - Bell Business - Test Bakery Ltd.");
-    for (const x of ["Pat Tester", "Test Bakery Ltd.", "M5V 2T6", "Sam Site", "$28.71", "CA$150.00 one-time bill credit", "Back door access", "Unit/Floor Unit 4"]) expect(body).toContain(x);
+    const { subject, body } = buildOrderPartnerEmailText({ partnerName: "Mr. Singh", ref: "ORD-1", details: { ...rest, consentRecordedAt: "2026-12-17T10:00:00Z" }, snapshot: snap, submittedAt: "2026-12-17T10:00:00Z", submittedBy: "Agent A" });
+    expect(subject).toBe("New Bell Business Order – Test Bakery Ltd. – ORD-1");
+    for (const x of ["Pat Tester", "Test Bakery Ltd.", "M5V 2T6", "Sam Site", "$28.71", "CA$150.00 one-time bill credit", "Back door access", "Unit / floor: Unit 4", "send the service agreement directly to the customer"]) expect(body).toContain(x);
     expect(body).not.toMatch(/commission|earning|payout/i);
   });
 });
 
 describe("order UI wiring", () => {
+  it("the order page shows the Sarsh Solutions status, three tracked notifications and resend buttons", () => {
+    const p = read("src/app/telecom/orders/[id]/page.tsx");
+    for (const t of ["Sent to Sarsh Solutions", "Test order - not sent to Sarsh Solutions", "1. Customer acknowledgement", "2. Sarsh Solutions (Mr. Singh)", "3. Winsalot administrator", "resendPartnerEmailAction", "resendAdminNoticeAction"]) expect(p, t).toContain(t);
+  });
   it("Submit Order is on the customer profile, the accepted quote and the sales pipeline", () => {
     expect(read("src/components/telecom/PrepareQuoteButton.tsx")).toMatch(/SubmitOrderButton href=\{`\/telecom\/orders\/new\?lead=/);
     expect(read("src/app/telecom/quotes/page.tsx")).toMatch(/status === "accepted" && <div className="mb-2"><SubmitOrderButton/);
@@ -171,11 +175,12 @@ describe("order UI wiring", () => {
   });
   it("the form has a review step before submit, the same-address checkbox and every required field", () => {
     const f = read("src/components/telecom/OrderForm.tsx");
-    for (const label of ["Owner's full name", "Legal business name", "Customer email address", "Contact number", "Service address", "Unit or floor number (if applicable)", "Site contact name", "Site contact number", "Province", "Postal code", "Service provider", "Selected service and plan", "Additional order notes", "Business address is the same as service address", "Review your order", "Confirm and submit order"]) expect(f).toContain(label);
+    for (const label of ["Owner's full name", "Legal business name", "Customer email address", "Contact number", "Service address", "Unit or floor number (if applicable)", "Site contact name", "Site contact number", "Province", "Postal code", "Service provider", "Selected service and plan", "Additional order notes", "Business address is the same as service address", "Review your order", "Confirm and submit order", "Test order (admin only)"]) expect(f).toContain(label);
   });
   it("order actions authorise first; forwarding and status changes are admin-only", () => {
     const a = read("src/app/telecom/order-actions.ts");
-    expect(a).toMatch(/forwardOrderAction[\s\S]*actor\(true\)/);
+    expect(a).toMatch(/resendPartnerEmailAction[\s\S]*actor\(false\)/); // owner or admin, only for a failed/never-sent email
+    expect(a).toMatch(/submitOrderAction[\s\S]*partnerSender[\s\S]*adminSender/);
     expect(a).toMatch(/updateOrderStatusAction[\s\S]*actor\(true\)/);
     expect(a).toMatch(/submitOrderAction[\s\S]*actor\(false\)/);
   });

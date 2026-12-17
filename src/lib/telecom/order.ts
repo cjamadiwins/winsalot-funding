@@ -272,50 +272,126 @@ ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(
 // -------------------------------------------------------- partner email
 export type OrderDetails = Omit<OrderFormInput, "consentGiven" | "optionIndex"> & { consentRecordedAt: string };
 
-// Plain-text order details for Sarsh Solutions. Order and customer data only:
-// never commission rates, earnings or any financial dashboard data.
-export function buildOrderPartnerEmailText(a: {
-  partnerName: string; ref: string; details: OrderDetails; snapshot: OrderSnapshot; submittedAt: string; submittedBy: string; senderName: string;
-}): { subject: string; body: string } {
+// Order details for Sarsh Solutions (plain text + branded HTML). Order and
+// customer data only: never commission rates, earnings or any financial
+// dashboard data.
+export type PartnerEmailInput = {
+  partnerName: string; ref: string; details: OrderDetails; snapshot: OrderSnapshot; submittedAt: string; submittedBy: string; isTest?: boolean;
+};
+
+export function partnerEmailSubject(provider: ProviderKey, businessName: string, ref: string, isTest = false): string {
+  return `${isTest ? "[TEST] " : ""}New ${providerLabel(provider)} Business Order – ${businessName} – ${ref}`;
+}
+
+const PROCESS_REQUEST = "Please process this order and send the service agreement directly to the customer for review and electronic signature.";
+
+function partnerFields(a: PartnerEmailInput): [string, string][] {
   const d = a.details;
   const s = a.snapshot;
-  const name = `${providerLabel(d.provider)} Business`;
+  return [
+    ["Order reference", a.ref],
+    ["Submitted", `${a.submittedAt.slice(0, 10)} by ${a.submittedBy}`],
+    ["Service provider", providerLabel(d.provider)],
+    ["Owner's full name", d.ownerName],
+    ["Legal business name", d.legalBusinessName],
+    ["Customer email", d.customerEmail],
+    ["Contact number", d.contactNumber],
+    ["Service address", d.serviceAddress],
+    ["Unit / floor", d.unitOrFloor || "Not applicable"],
+    ["Business address", d.businessAddressSame ? "Same as service address" : d.businessAddress],
+    ["Province / postal code", `${d.province} ${d.postalCode}`],
+    ["Site contact", `${d.siteContactName} (${d.siteContactNumber})`],
+    ["Selected service and plan", s.serviceSummary],
+    ["Monthly price (before tax)", s.subtotal],
+    ...s.taxes.map((t): [string, string] => [t.name, t.amount]),
+    ["Monthly total (after tax)", s.monthlyTotal],
+    ["Contract term", s.term || "No fixed term / not applicable"],
+    ["Promotional bill credits", s.credits.length ? s.credits.join("; ") : "None"],
+    ["Quotation", `${s.quoteRef} (PDF attached)`],
+    ["Additional notes", d.notes || "None"],
+  ];
+}
+
+export function buildOrderPartnerEmailText(a: PartnerEmailInput): { subject: string; body: string } {
+  const d = a.details;
+  const fields = partnerFields(a);
   const body = [
     `Hello ${a.partnerName},`,
     "",
-    `PROVIDER: ${name.toUpperCase()}`,
+    ...(a.isTest ? ["*** TEST ORDER - for internal testing only. Please do not process. ***", ""] : []),
+    `A new ${providerLabel(d.provider)} Business order has been submitted through Winsalot Corp.'s Telecom CRM. The customer agreed to place this order and to have their details shared with you (consent recorded ${d.consentRecordedAt}).`,
     "",
-    `A customer order has been submitted for ${name} (order reference ${a.ref}). The customer has agreed to place this order and to have their details shared with you; consent was recorded ${d.consentRecordedAt}. Please send the customer their service agreement for review and electronic signature.`,
+    PROCESS_REQUEST,
     "",
-    `Order reference: ${a.ref}`,
-    `Submitted: ${a.submittedAt.slice(0, 10)} by ${a.submittedBy}`,
-    `Quotation: ${s.quoteRef} (PDF attached)`,
+    "ORDER DETAILS",
+    ...fields.map(([k, v]) => `${k}: ${v}`),
     "",
-    `Owner: ${d.ownerName}`,
-    `Legal business name: ${d.legalBusinessName}`,
-    `Email: ${d.customerEmail}`,
-    `Contact number: ${d.contactNumber}`,
-    `Service address: ${d.serviceAddress}${d.unitOrFloor ? `, Unit/Floor ${d.unitOrFloor}` : ""}`,
-    `Business address: ${d.businessAddressSame ? "Same as service address" : d.businessAddress}`,
-    `Province / postal code: ${d.province} ${d.postalCode}`,
-    `Site contact: ${d.siteContactName} (${d.siteContactNumber})`,
-    "",
-    `Selected service: ${s.serviceSummary}`,
-    ...s.lines.map((l) => `  ${l.label} x ${l.qty}: ${l.total}`),
-    ...s.discounts.map((x) => `  ${x.label}: ${x.amount}`),
-    `Monthly price (before tax): ${s.subtotal}`,
-    ...s.taxes.map((t) => `  ${t.name}: ${t.amount}`),
-    `Monthly total (after tax): ${s.monthlyTotal}`,
-    ...(s.term ? [`Term: ${s.term}`] : []),
-    ...s.credits.map((c) => `Bill credit: ${c}`),
-    "",
-    ...(d.notes ? [`Additional notes: ${d.notes}`, ""] : []),
     "The quotation is subject to service availability, eligibility and final provider approval. Please reply with the order status so we can keep our records current.",
     "",
-    a.senderName,
+    "Thank you,",
     "Winsalot Corp.",
+    ...TELECOM_BRAND_LINES.slice(1),
   ].join("\n");
-  return { subject: `[${d.provider.toUpperCase()}] New order ${a.ref} - ${name} - ${d.legalBusinessName}`, body };
+  return { subject: partnerEmailSubject(d.provider, d.legalBusinessName, a.ref, a.isTest), body };
+}
+
+export function buildOrderPartnerEmailHtml(a: PartnerEmailInput, opts: { siteUrl: string }): string {
+  const d = a.details;
+  const site = opts.siteUrl.replace(/\/$/, "");
+  const logo = TELECOM_LOGO_ASSETS[d.provider];
+  const rows = partnerFields(a).map(([k, v]) => `<tr><td style="padding:4px 8px 4px 0;color:#475569;width:190px;vertical-align:top;border-bottom:1px solid #f1f5f9">${esc(k)}</td><td style="padding:4px 0;border-bottom:1px solid #f1f5f9"><strong>${esc(v)}</strong></td></tr>`).join("");
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#1e293b">
+<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(TELECOM_BRAND_LINES[0])}</strong><div style="font-size:13px;color:#475569;margin-top:2px">${esc(TELECOM_BRAND_LINES[1])}</div></div>
+${a.isTest ? `<p style="background:#fef3c7;border:1px solid #f59e0b;padding:8px;border-radius:6px"><strong>TEST ORDER - for internal testing only. Please do not process.</strong></p>` : ""}
+<p>Hello ${esc(a.partnerName)},</p>
+<p>A new ${esc(providerLabel(d.provider))} Business order has been submitted through Winsalot Corp.'s Telecom CRM. The customer agreed to place this order and to have their details shared with you.</p>
+<p style="background:#f1f5f9;padding:10px;border-radius:6px"><strong>${esc(PROCESS_REQUEST)}</strong></p>
+<div style="border:1px solid #e2e8f0;border-top:4px solid ${ACCENT[d.provider]};border-radius:8px;padding:14px;margin:12px 0">
+${logo ? `<img src="${site}${logo}" alt="${esc(providerLabel(d.provider))} Business" height="32" style="height:32px;display:block;margin-bottom:8px">` : ""}
+<div style="font-size:15px;font-weight:bold;margin-bottom:6px">Order details</div>
+<table style="width:100%;font-size:14px;border-collapse:collapse">${rows}</table>
+</div>
+<p style="font-size:13px">The quotation is subject to service availability, eligibility and final provider approval. Please reply with the order status so we can keep our records current.</p>
+<p>Thank you,<br>Winsalot Corp.</p>
+<p style="font-size:12px;color:#475569">${TELECOM_BRAND_LINES.slice(1).map(esc).join("<br>")}</p>
+</div>`;
+}
+
+// ----------------------------------------------- administrator notification
+export function adminNoticeSubject(provider: ProviderKey, businessName: string, ref: string, isTest = false): string {
+  return `${isTest ? "[TEST] " : ""}New ${providerLabel(provider)} order submitted – ${businessName} – ${ref}`;
+}
+
+// Internal email to the Winsalot administrators. Order facts and the delivery
+// state of the other two notifications; never commission data.
+export function buildAdminNoticeText(a: {
+  ref: string; provider: ProviderKey; details: OrderDetails; snapshot: OrderSnapshot; submittedBy: string; submittedAt: string; link: string; isTest: boolean;
+  customerEmailState: string; partnerEmailState: string;
+}): { subject: string; body: string } {
+  const d = a.details;
+  const body = [
+    ...(a.isTest ? ["*** TEST ORDER - nothing was sent to Sarsh Solutions. ***", ""] : []),
+    `A ${providerLabel(a.provider)} Business order was submitted.`,
+    "",
+    `Order reference: ${a.ref}`,
+    `Business: ${d.legalBusinessName}`,
+    `Customer: ${d.ownerName} (${d.customerEmail}, ${d.contactNumber})`,
+    `Service: ${a.snapshot.serviceSummary}`,
+    `Monthly total (after tax): ${a.snapshot.monthlyTotal}`,
+    `Submitted: ${a.submittedAt.slice(0, 10)} by ${a.submittedBy}`,
+    "",
+    `Customer acknowledgement email: ${a.customerEmailState}`,
+    `Order email to Sarsh Solutions: ${a.partnerEmailState}`,
+    "",
+    `Open the order: ${a.link}`,
+  ].join("\n");
+  return { subject: adminNoticeSubject(a.provider, d.legalBusinessName, a.ref, a.isTest), body };
+}
+
+// A notification email may be sent again when it never went out or the
+// provider reports it failed or bounced.
+export function canResendEmail(label: string): boolean {
+  return label === "Not sent" || label === "Failed" || label === "Bounced";
 }
 
 // Email delivery state shown next to an order, derived from the existing email log.

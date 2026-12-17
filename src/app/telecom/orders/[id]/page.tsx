@@ -6,10 +6,10 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { requireTelecomUser } from "@/lib/telecom-auth";
 import {
-  allowedOrderStatuses, emailDeliveryLabel, ORDER_ACK_DISCLAIMER, ORDER_STATUS_LABELS, ORDER_STATUS_STYLE, ORDER_STATUSES,
+  allowedOrderStatuses, canResendEmail, emailDeliveryLabel, ORDER_ACK_DISCLAIMER, ORDER_STATUS_LABELS, ORDER_STATUS_STYLE, ORDER_STATUSES,
   type OrderDetails, type OrderSnapshot, type OrderStatus,
 } from "@/lib/telecom/order";
-import { forwardOrderAction, resendOrderConfirmationAction, updateOrderStatusAction } from "../../order-actions";
+import { resendAdminNoticeAction, resendOrderConfirmationAction, resendPartnerEmailAction, updateOrderStatusAction } from "../../order-actions";
 
 const TRACK: OrderStatus[] = ["order_submitted", "pending_contract", "contract_signed", "installation_scheduled", "service_activated"];
 
@@ -25,6 +25,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { data: events } = await db.from("telecom_order_events").select("status, note, actor_name, created_at").eq("order_id", id).order("created_at", { ascending: true });
   const admin = getSupabaseAdmin();
   const { data: ack } = o.ack_email_id ? await admin.from("leadgen_emails").select("status, delivered_at, opened_at").eq("id", o.ack_email_id as string).maybeSingle() : { data: null };
+  const { data: partnerMail } = o.forward_email_id ? await admin.from("leadgen_emails").select("status, delivered_at, opened_at").eq("id", o.forward_email_id as string).maybeSingle() : { data: null };
+  const { data: adminMail } = o.admin_notify_email_id ? await admin.from("leadgen_emails").select("status, delivered_at, opened_at").eq("id", o.admin_notify_email_id as string).maybeSingle() : { data: null };
   const { data: user } = await admin.from("leadgen_users").select("full_name, email").eq("id", o.submitted_by as string).maybeSingle();
   const d = o.details as OrderDetails;
   const s = o.snapshot as OrderSnapshot;
@@ -32,6 +34,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const isAdmin = access.level === "admin";
   const next = allowedOrderStatuses(status);
   const provider = o.provider as "bell" | "rogers";
+  const isTest = o.is_test === true;
+  const ackLabel = emailDeliveryLabel(ack);
+  const partnerLabel = o.forwarded_at ? emailDeliveryLabel(partnerMail ?? { status: "sent" }) : "Not sent";
+  const adminLabel = o.admin_notified_at ? emailDeliveryLabel(adminMail ?? { status: "sent" }) : "Not sent";
+  const sentToPartner = !isTest && !!o.forwarded_at && !canResendEmail(partnerLabel);
   const rows: [string, string][] = [
     ["Owner's full name", d.ownerName], ["Legal business name", d.legalBusinessName], ["Customer email", d.customerEmail], ["Contact number", d.contactNumber],
     ["Service address", `${d.serviceAddress}${d.unitOrFloor ? `, Unit/Floor ${d.unitOrFloor}` : ""}`], ["Business address", d.businessAddressSame ? "Same as service address" : d.businessAddress],
@@ -40,9 +47,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <>
       <PageHeader title={`Order ${o.ref}`} subtitle={`Submitted ${(o.submitted_at as string).slice(0, 10)} by ${(user?.full_name as string) || (user?.email as string) || "agent"} · quotation ${s.quoteRef}`}>
-        <span className="flex items-center gap-3"><ProviderLogo provider={provider} showName /><span className={`rounded px-2 py-1 text-xs font-semibold ${ORDER_STATUS_STYLE[status]}`}>{ORDER_STATUS_LABELS[status]}</span></span>
+        <span className="flex items-center gap-3"><ProviderLogo provider={provider} showName /><span className={`rounded px-2 py-1 text-xs font-semibold ${ORDER_STATUS_STYLE[status]}`}>{ORDER_STATUS_LABELS[status]}</span>{isTest && <span className="rounded bg-amber-200 px-2 py-1 text-xs font-bold text-amber-900">TEST ORDER</span>}</span>
       </PageHeader>
       <Notice ok={sp.ok} error={sp.error} />
+      <div data-sarsh-status className={`mb-4 rounded-lg border-2 p-3 text-sm font-semibold ${isTest ? "border-amber-500 bg-amber-50 text-amber-900" : sentToPartner ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-amber-500 bg-amber-50 text-amber-900"}`}>
+        {isTest ? "Test order - not sent to Sarsh Solutions" : sentToPartner ? `Sent to Sarsh Solutions · ${(o.forwarded_at as string).slice(0, 10)} · ${partnerLabel}` : o.forwarded_at ? `Sent to Sarsh Solutions, but the email shows as ${partnerLabel.toLowerCase()} - resend below` : "Not yet sent to Sarsh Solutions - resend below"}
+      </div>
       <p className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">{ORDER_ACK_DISCLAIMER}</p>
 
       <ol className="mb-6 flex flex-wrap gap-2" aria-label="Order tracking">
@@ -70,25 +80,32 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {s.credits.map((c) => <div key={c} className="mt-2 rounded border-2 border-emerald-600 bg-emerald-50 p-2 text-sm font-bold text-emerald-700">{c}</div>)}
         </section>
 
-        <section className="rounded-xl border bg-white p-4">
-          <h2 className="mb-2 text-sm font-semibold">Customer confirmation email</h2>
-          <p className="text-sm">Status: <b>{emailDeliveryLabel(ack)}</b>{o.ack_sent_at ? ` · sent ${(o.ack_sent_at as string).slice(0, 10)}` : ""}</p>
-          {o.ack_error && <p className="mt-1 text-xs text-amber-800">{o.ack_error as string}</p>}
-          {status !== "order_cancelled" && (
-            <form action={resendOrderConfirmationAction} className="mt-2"><input type="hidden" name="id" value={id} />
-              <button className="rounded border px-3 py-1 text-sm">{o.ack_email_id ? "Resend confirmation email" : "Send confirmation email"}</button>
-            </form>
-          )}
-        </section>
-
-        <section className="rounded-xl border bg-white p-4">
-          <h2 className="mb-2 text-sm font-semibold">Sarsh Solutions</h2>
-          {o.forwarded_at ? <p className="text-sm">Forwarded {(o.forwarded_at as string).slice(0, 10)}.</p> : <p className="text-sm text-slate-600">Not forwarded yet.</p>}
-          {isAdmin && !o.forwarded_at && status !== "order_cancelled" && (
-            <form action={forwardOrderAction} className="mt-2"><input type="hidden" name="id" value={id} />
-              <button className="rounded bg-slate-900 px-3 py-1 text-sm text-white">Forward order to Sarsh Solutions</button>
-            </form>
-          )}
+        <section className="rounded-xl border bg-white p-4 lg:col-span-2" data-order-notifications>
+          <h2 className="mb-1 text-sm font-semibold">Order notifications</h2>
+          <p className="mb-3 text-xs text-slate-600">Three separate emails are sent when an order is submitted. Each is tracked on its own and can be re-sent if it did not go out.</p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {([
+              { key: "customer", title: "1. Customer acknowledgement", to: d.customerEmail, label: ackLabel, at: o.ack_sent_at as string | null, err: o.ack_error as string | null, action: resendOrderConfirmationAction, blocked: null as string | null },
+              { key: "partner", title: "2. Sarsh Solutions (Mr. Singh)", to: "the configured partner address", label: isTest ? "Not sent (test order)" : partnerLabel, at: o.forwarded_at as string | null, err: o.forward_error as string | null, action: resendPartnerEmailAction, blocked: isTest ? "Test orders are never sent to Sarsh Solutions." : null },
+              { key: "admin", title: "3. Winsalot administrator", to: "active Winsalot administrators", label: adminLabel, at: o.admin_notified_at as string | null, err: o.admin_notify_error as string | null, action: resendAdminNoticeAction, blocked: null as string | null },
+            ]).map((n) => {
+              const showResend = status !== "order_cancelled" && !n.blocked && (n.key === "customer" || canResendEmail(n.label));
+              return (
+                <div key={n.key} data-notification={n.key} className="rounded-lg border p-3 text-sm">
+                  <div className="font-semibold">{n.title}</div>
+                  <div className="text-xs text-slate-500">To: {n.to}</div>
+                  <div className="mt-1">Status: <b className={n.label === "Failed" || n.label === "Bounced" || n.label === "Not sent" ? "text-amber-800" : "text-emerald-800"}>{n.label}</b>{n.at ? ` · ${n.at.slice(0, 10)}` : ""}</div>
+                  {n.err && <p className="mt-1 text-xs text-amber-800">{n.err}</p>}
+                  {n.blocked && <p className="mt-1 text-xs text-slate-600">{n.blocked}</p>}
+                  {showResend && (
+                    <form action={n.action} className="mt-2"><input type="hidden" name="id" value={id} />
+                      <button className="rounded border px-3 py-1 text-sm">{n.label === "Not sent" ? "Send email" : n.key === "customer" ? "Resend email" : "Resend failed email"}</button>
+                    </form>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </section>
       </div>
 
