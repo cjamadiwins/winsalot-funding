@@ -32,7 +32,7 @@ export const DEFAULT_PROMOTIONS: Promotion[] = [
     name: "Rogers CA$600 bill credit",
     kind: "bill_credit",
     amountCents: 60000,
-    provinces: ["ON", "AB", "BC"],
+    provinces: ["ON", "AB", "BC", "SK", "MB"],
     planIds: [],
     startsOn: null,
     expiresOn: null,

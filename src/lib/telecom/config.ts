@@ -41,6 +41,8 @@ export const TELECOM_PROVINCES: { code: string; name: string; status: TelecomPro
   { code: "ON", name: "Ontario", status: "active" },
   { code: "AB", name: "Alberta", status: "active" },
   { code: "BC", name: "British Columbia", status: "active" },
+  { code: "SK", name: "Saskatchewan", status: "active" },
+  { code: "MB", name: "Manitoba", status: "active" },
   { code: "QC", name: "Quebec", status: "standby" },
 ];
 
@@ -77,7 +79,7 @@ export const TELECOM_CONTRACT_TERM_MONTHS = 36;
 // Rogers amount comes from the active Rogers promotion.
 export const TELECOM_CREDIT_BANNERS = {
   bell: { amountCents: 35000, qualifier: "Ontario Business Internet · 36-month commitment" },
-  rogers: { amountCents: 60000, qualifier: "Eligible Business Internet · 36-month commitment" },
+  rogers: { amountCents: 60000, qualifier: "Eligible Business Internet · 3- or 5-year commitment (subject to confirmed eligibility)" },
 } as const;
 export const TELECOM_CREDIT_BANNER_TIMING = "Applied to your second invoice.";
 

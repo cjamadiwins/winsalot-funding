@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     if (data) {
       const prov = String(data.province ?? "").toUpperCase();
       lead = {
-        id: data.id as string, province: ["ON", "AB", "BC", "QC"].includes(prov) ? (prov as ProvinceCode) : null,
+        id: data.id as string, province: ["ON", "AB", "BC", "SK", "MB", "QC"].includes(prov) ? (prov as ProvinceCode) : null,
         customer: { businessName: (data.business_name as string) ?? "", contactName: (data.contact_name as string) ?? "", email: (data.email as string) ?? "", phone: (data.phone as string) ?? "", serviceAddress: (data.street_address as string) ?? "", city: (data.city as string) ?? "" },
       };
     }

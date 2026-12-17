@@ -11,7 +11,10 @@
 
 export type ProviderKey = "bell" | "rogers" | "telus";
 export type ProductKind = "internet" | "mobility" | "landline";
-export type ProvinceCode = "ON" | "AB" | "BC" | "QC";
+export type ProvinceCode = "ON" | "AB" | "BC" | "SK" | "MB" | "QC";
+
+// Rogers Western Canada pricing (3- and 5-year, Internet Only or Bundled).
+export const ROGERS_WEST_PROVINCES: ProvinceCode[] = ["AB", "BC", "SK", "MB"];
 
 // A customer-facing feature line on a mobility or landline plan. `highlight`
 // marks the line to call out on screen, in the PDF and in the email.
@@ -59,6 +62,9 @@ export type CatalogueItem = {
   // Regular (non-promotional) monthly price, shown struck through beside the
   // promotional price. Informational only: never used in any total.
   regularMonthlyCents?: number;
+  // Rogers Western Canada: "internet_only" or "bundled" (bundled pricing needs an
+  // active Rogers cellphone or landline service, billed separately).
+  pricingType?: "internet_only" | "bundled";
   // "residential": a consumer plan whose use for a business is NOT yet confirmed
   // by the provider. Such quotes carry a notice and may not be emailed until an
   // agent/admin confirms business eligibility and authorization.
@@ -76,6 +82,8 @@ export type BundleRule = {
   discountCents: number;
   // null = every plan of requiresKind qualifies (flagged for confirmation).
   eligiblePlanIds: string[] | null;
+  // Provinces the rule applies in (undefined = everywhere the provider quotes).
+  provinces?: ProvinceCode[];
   confirmed: boolean;
   note?: string;
 };
@@ -102,6 +110,50 @@ export type Catalogue = {
 };
 
 const ALL: ProvinceCode[] = ["ON", "AB", "BC"];
+
+// Rogers Business Internet, Western Canada (AB, BC, SK, MB). Prices are monthly,
+// before tax, per the supplied price list: [Mbps, 3-yr internet only, 3-yr bundled,
+// 5-yr internet only, 5-yr bundled] in dollars.
+const ROGERS_WEST_PRICES: [number, number, number, number, number][] = [
+  [75, 65, 65, 55, 55],
+  [300, 80, 70, 70, 60],
+  [750, 85, 75, 75, 65],
+  [1000, 85, 75, 75, 65],
+  [1500, 95, 85, 80, 70],
+  [2000, 100, 90, 80, 70],
+];
+export const rogersWestId = (speed: number, years: 3 | 5, bundled: boolean) => `rogers-w-${speed}-${years}y-${bundled ? "bundle" : "solo"}`;
+function rogersWestItems(): CatalogueItem[] {
+  const out: CatalogueItem[] = [];
+  for (const [speed, s3, b3, s5, b5] of ROGERS_WEST_PRICES) {
+    const label = speed >= 1000 ? `${speed / 1000} Gbps` : `${speed} Mbps`;
+    for (const [years, bundled, dollars] of [[3, false, s3], [3, true, b3], [5, false, s5], [5, true, b5]] as const) {
+      out.push({
+        id: rogersWestId(speed, years, bundled),
+        provider: "rogers",
+        kind: "internet",
+        name: `Rogers Business Internet ${label} (${years}-year, ${bundled ? "bundled" : "internet only"})`,
+        monthlyCents: dollars * 100,
+        provinces: ROGERS_WEST_PROVINCES,
+        provincesConfirmed: true,
+        termMonths: years * 12,
+        termConfirmed: true,
+        // The CA$600 bill credit is a promotion (see promotions), not a catalogue credit.
+        signupCreditCents: null,
+        creditMonth: null,
+        creditConfirmed: false,
+        noSignupCredit: true,
+        installFeeCents: null,
+        promoExpires: null,
+        active: true,
+        speedMbps: speed,
+        pricingType: bundled ? "bundled" : "internet_only",
+        notes: "",
+      });
+    }
+  }
+  return out;
+}
 
 function bellInternet(province: "ON" | "QC", speedMbps: number, dollars: number, extra: Partial<CatalogueItem> = {}): CatalogueItem {
   const label = speedMbps >= 1000 ? `${speedMbps / 1000} Gbps` : `${speedMbps} Mbps`;
@@ -245,7 +297,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       kind: "internet",
       name: "Rogers Business Internet 1.5 Gbps (Bell FTTB area)",
       monthlyCents: 8000,
-      provinces: ["ON", "AB", "BC"],
+      provinces: ["ON"], // Alberta and BC now use the Western Canada price list
       provincesConfirmed: true,
       termMonths: 36,
       termConfirmed: true,
@@ -265,7 +317,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       kind: "internet",
       name: "Rogers Business Internet 1.5 Gbps (Bell non-FTTB area)",
       monthlyCents: 9000,
-      provinces: ["ON", "AB", "BC"],
+      provinces: ["ON"], // Alberta and BC now use the Western Canada price list
       provincesConfirmed: true,
       termMonths: 36,
       termConfirmed: true,
@@ -279,6 +331,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       area: "non_fttb",
       notes: "The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
     },
+    ...rogersWestItems(),
     {
       id: "rogers-mobile-40",
       provider: "rogers",
@@ -359,6 +412,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       appliesToKind: "internet",
       discountCents: 1000,
       eligiblePlanIds: null,
+      provinces: ["ON"], // Western bundled prices already include the bundle discount
       confirmed: true,
       note: "The list of eligible Rogers cellphone plans is to be confirmed.",
     },
@@ -378,6 +432,9 @@ export const MOCK_CATALOGUE: Catalogue = {
       ],
       confirmed: true,
     },
+    // Saskatchewan: GST 5% + PST 6%. Manitoba: GST 5% + RST 7% (statutory rates).
+    { province: "SK", components: [{ name: "GST", rateBps: 500 }, { name: "PST", rateBps: 600 }], confirmed: true },
+    { province: "MB", components: [{ name: "GST", rateBps: 500 }, { name: "RST", rateBps: 700 }], confirmed: true },
     // GST 5% + QST 9.975%: standard published rates, NOT confirmed. Must be
     // confirmed by an admin before any Quebec quote is issued.
     {
@@ -406,7 +463,7 @@ export function activateProvince(cat: Catalogue, province: ProvinceCode): Catalo
 
 // Provinces open for quoting right now.
 export function quotableProvinces(cat: Catalogue): ProvinceCode[] {
-  return (["ON", "AB", "BC", "QC"] as ProvinceCode[]).filter((p) => !isProvinceOnStandby(cat, p));
+  return (["ON", "AB", "BC", "SK", "MB", "QC"] as ProvinceCode[]).filter((p) => !isProvinceOnStandby(cat, p));
 }
 
 export function formatCents(cents: number): string {

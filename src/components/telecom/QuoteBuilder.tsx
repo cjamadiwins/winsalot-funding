@@ -4,11 +4,11 @@ import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
 import { ServiceAvailabilityButton, TelusAvailabilityButtons, TelusFibreAvailabilityButton } from "./ServiceAvailabilityChecker";
-import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, rogersWestId, ROGERS_WEST_PROVINCES, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS, TELUS_GREEN, TELUS_RESIDENTIAL_NOTICE } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
-import { ALTERNATIVES_NOTE, BILL_CREDIT_NOT_DEDUCTED_NOTE } from "@/lib/telecom/quote-document";
+import { ALTERNATIVES_NOTE, BILL_CREDIT_NOT_DEDUCTED_NOTE, ROGERS_BUNDLE_NOTICE } from "@/lib/telecom/quote-document";
 import { applicablePromotions, oneTimeBillCreditText, oneTimeCreditText, type Promotion } from "@/lib/telecom/promotions";
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteCustomer } from "@/lib/telecom/quote-document";
 
@@ -34,7 +34,24 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
   const rogersAvailable = providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
   // TELUS (Alberta and British Columbia) is an alternative where Bell or Rogers is unavailable.
   const telusAvailable = providerAvailableIn(MOCK_CATALOGUE, "telus", province, TODAY);
-  const mode: QuoteMode = chosenMode === "telus" ? (telusAvailable ? "telus" : "bell") : rogersAvailable ? chosenMode : "bell";
+  const bellAvailable = providerAvailableIn(MOCK_CATALOGUE, "bell", province, TODAY);
+  // Resolve the quote type against what is quotable in the province (e.g. Saskatchewan and
+  // Manitoba are Rogers only): fall back to the first provider that has plans there.
+  const firstAvailable: QuoteMode = bellAvailable ? "bell" : rogersAvailable ? "rogers" : telusAvailable ? "telus" : "bell";
+  const mode: QuoteMode =
+    chosenMode === "compare" ? (bellAvailable && rogersAvailable ? "compare" : firstAvailable)
+    : chosenMode === "telus" ? (telusAvailable ? "telus" : firstAvailable)
+    : chosenMode === "rogers" ? (rogersAvailable ? "rogers" : firstAvailable)
+    : bellAvailable ? "bell" : firstAvailable;
+  // Rogers Western Canada: agents choose the contract length and Internet Only / Bundled pricing.
+  const rogersWest = ROGERS_WEST_PROVINCES.includes(province);
+  const westFromSaved = (() => {
+    const id = revise?.selections.rogers?.internetIds?.[0] ?? revise?.selections.rogers?.internetId ?? "";
+    const m = /^rogers-w-\d+-(3|5)y-(bundle|solo)$/.exec(id);
+    return m ? { years: Number(m[1]) as 3 | 5, bundled: m[2] === "bundle" } : null;
+  })();
+  const [westYears, setWestYears] = useState<3 | 5>(westFromSaved?.years ?? 3);
+  const [westBundled, setWestBundled] = useState<boolean>(westFromSaved?.bundled ?? false);
   // Agent/admin confirmation required before a TELUS quotation can be emailed.
   const [telusConfirmed, setTelusConfirmed] = useState(false);
   const [sel, setSel] = useState<Record<ProviderKey, ProviderSelection>>({
@@ -88,6 +105,21 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
   }
 
   const providers: ProviderKey[] = mode === "compare" ? ["bell", "rogers"] : [mode];
+  // Switching contract length / pricing type keeps the same speeds, re-pointed at the new price list.
+  const remapWest = (years: 3 | 5, bundled: boolean) => {
+    setWestYears(years);
+    setWestBundled(bundled);
+    setSel((s) => ({
+      ...s,
+      rogers: {
+        ...s.rogers,
+        internetIds: (s.rogers.internetIds ?? []).map((id) => {
+          const m = /^rogers-w-(\d+)-/.exec(id);
+          return m ? rogersWestId(Number(m[1]), years, bundled) : id;
+        }),
+      },
+    }));
+  };
   const update = (p: ProviderKey, patch: Partial<ProviderSelection>) => setSel((s) => ({ ...s, [p]: { ...s[p], ...patch } }));
   // One click: every available internet package, every mobility plan (1 line each unless already set) and the landline (1 unless set).
   const selectAll = (p: ProviderKey, internetIds: string[], mobileIds: string[], hasLandline: boolean) =>
@@ -138,9 +170,9 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
           <span className="mb-1 block text-xs font-semibold text-slate-600">Quote for</span>
           <div className="inline-flex overflow-hidden rounded-md border">
             {(["bell", "rogers", "telus", "compare"] as const).map((m) => {
-              const off = m === "telus" ? !telusAvailable : m !== "bell" && !rogersAvailable;
+              const off = m === "telus" ? !telusAvailable : m === "bell" ? !bellAvailable : m === "rogers" ? !rogersAvailable : !(bellAvailable && rogersAvailable);
               return (
-                <button key={m} type="button" disabled={off} title={off ? (m === "telus" ? "TELUS is offered in Alberta and British Columbia only" : `No confirmed Rogers plans in ${province} yet`) : undefined} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm disabled:opacity-40 ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
+                <button key={m} type="button" disabled={off} title={off ? (m === "telus" ? "TELUS is offered in Alberta and British Columbia only" : m === "bell" ? `No Bell plans in ${province}` : `No confirmed ${m === "compare" ? "Bell and Rogers" : "Rogers"} plans in ${province} yet`) : undefined} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm disabled:opacity-40 ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
                   {m === "compare" ? "Side by side" : m === "bell" ? "Bell only" : m === "telus" ? "TELUS only" : "Rogers only"}
                 </button>
               );
@@ -155,7 +187,8 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
 
       <div className={`grid gap-x-5 gap-y-5 ${providers.length === 2 ? "lg:grid-cols-2 lg:grid-rows-[repeat(5,auto)] lg:gap-y-0" : ""}`}>
         {providers.map((p) => {
-          const internet = itemsFor(MOCK_CATALOGUE, p, "internet", province, TODAY);
+          const westP = p === "rogers" && rogersWest;
+          const internet = itemsFor(MOCK_CATALOGUE, p, "internet", province, TODAY).filter((i) => !westP || (i.termMonths === westYears * 12 && (i.pricingType === "bundled") === westBundled));
           const mobile = itemsFor(MOCK_CATALOGUE, p, "mobility", province, TODAY);
           const landline = itemsFor(MOCK_CATALOGUE, p, "landline", province, TODAY);
           const providerQuotes = result.quotes.filter((q) => q.provider === p);
@@ -185,6 +218,23 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                 </div>
               </div>
               <div className="space-y-3 px-4 pt-3">
+                {westP && (
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-md bg-slate-50 p-2 text-xs" data-rogers-west-options>
+                    <div role="group" aria-label="Contract length" className="flex items-center gap-2">
+                      <span className="font-semibold text-slate-600">Contract</span>
+                      {([3, 5] as const).map((y) => (
+                        <button key={y} type="button" onClick={() => remapWest(y, westBundled)} aria-pressed={westYears === y} className={`rounded-md border px-2 py-1 ${westYears === y ? "bg-slate-900 text-white" : "bg-white"}`}>{y}-year</button>
+                      ))}
+                    </div>
+                    <div role="group" aria-label="Pricing" className="flex items-center gap-2">
+                      <span className="font-semibold text-slate-600">Pricing</span>
+                      {([false, true] as const).map((b) => (
+                        <button key={String(b)} type="button" onClick={() => remapWest(westYears, b)} aria-pressed={westBundled === b} className={`rounded-md border px-2 py-1 ${westBundled === b ? "bg-slate-900 text-white" : "bg-white"}`}>{b ? "Bundled" : "Internet only"}</button>
+                      ))}
+                    </div>
+                    {westBundled && <p className="basis-full rounded border-l-4 border-amber-600 bg-amber-50 p-2 text-amber-900">{ROGERS_BUNDLE_NOTICE}</p>}
+                  </div>
+                )}
                 {internet.length > 0 && (
                   <fieldset>
                     <legend className="mb-1 text-xs font-semibold text-slate-600">Internet packages (alternatives)</legend>
@@ -351,6 +401,9 @@ function OptionCard({ quote, index, count, promotions, province }: { quote: Prov
             return item ? <div key={l.itemId}><div className="font-semibold">{l.label}</div><PlanFeatures item={item} /></div> : null;
           })}
         </div>
+      )}
+      {quote.internetId && MOCK_CATALOGUE.items.find((i) => i.id === quote.internetId)?.pricingType === "bundled" && (
+        <p className="mt-2 rounded border-l-4 border-amber-600 bg-amber-50 p-2 text-xs text-amber-900" data-bundle-notice>{ROGERS_BUNDLE_NOTICE}</p>
       )}
       {promoCredits.map((t) => (
         <div key={t} className="mt-2 rounded-md border-2 border-emerald-600 bg-emerald-50 p-2 text-xs" data-bill-credit="internet">

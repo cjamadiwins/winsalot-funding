@@ -9,7 +9,7 @@ import type { QuoteDocument } from "@/lib/telecom/quote-document";
 
 export type OrderFormPrefill = { quoteId: string; leadId: string | null; document: QuoteDocument; provider: ProviderKey; isAdmin?: boolean };
 
-const PROVINCE_NAMES: Record<string, string> = { ON: "Ontario", AB: "Alberta", BC: "British Columbia", QC: "Quebec" };
+const PROVINCE_NAMES: Record<string, string> = { ON: "Ontario", AB: "Alberta", BC: "British Columbia", SK: "Saskatchewan", MB: "Manitoba", QC: "Quebec" };
 
 // Two-step order entry: fill in (pre-populated from the accepted quotation) ->
 // review everything -> submit. The prices, taxes and credits shown come from

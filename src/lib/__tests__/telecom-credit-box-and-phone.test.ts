@@ -24,7 +24,7 @@ const BOX = (t: string) => new RegExp(`border:2px solid #15803d[^>]*><div style=
 
 describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-time credit box (%s)", (prov) => {
   it("Bell $350 and Rogers $600: same box, once, before the contract term, never in the monthly price", async () => {
-    const d = mk(prov, "compare", { bell: { internetId: bellId(prov) }, rogers: { internetId: "rogers-1500-fttb" } });
+    const d = mk(prov, "compare", { bell: { internetId: bellId(prov) }, rogers: { internetId: prov === "ON" ? "rogers-1500-fttb" : "rogers-w-1500-3y-solo" } });
     const [bell, rogers] = d.providers;
     expect(bell.billCredits ?? []).toEqual(bellNet(prov).map((text) => ({ text, note: BILL_CREDIT_NOT_DEDUCTED_NOTE })));
     expect(rogers.billCredits).toEqual([{ text: ROGERS_NET, note: BILL_CREDIT_NOT_DEDUCTED_NOTE }]);
@@ -119,7 +119,7 @@ describe("Bell $350 credit is Ontario only", () => {
       expect(b.subtotal).toBe("$75.00"); // monthly price unchanged
     }
     for (const prov of ["ON", "AB", "BC"] as P[]) {
-      expect(mk(prov, "rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].billCredits?.map((c) => c.text)).toEqual([ROGERS_NET]);
+      expect(mk(prov, "rogers", { rogers: { internetId: prov === "ON" ? "rogers-1500-fttb" : "rogers-w-1500-3y-solo" } }).providers[0].billCredits?.map((c) => c.text)).toEqual([ROGERS_NET]);
     }
   });
 });
