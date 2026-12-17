@@ -61,11 +61,11 @@ describe("Rogers mobility, landlines and quantities", () => {
     const r = q("ON", "rogers", { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 3 }, { planId: "rogers-mobile-65", qty: 1 }], layout: "separate" } });
     expect(r.quotes.map((x) => x.subtotalCents)).toEqual([12000, 6500]);
   });
-  it("mobility is available in Alberta (GST only); Rogers internet is not", () => {
+  it("mobility is available in Alberta (GST only), and Rogers internet is now quoted there too", () => {
     const ab = q("AB", "rogers", { rogers: { mobileLines: [{ planId: "rogers-mobile-55", qty: 1 }] } });
     expect(ab.quotes[0].errors).toEqual([]);
     expect(ab.quotes[0].taxCents).toBe(275);
-    expect(q("AB", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].errors.length).toBeGreaterThan(0);
+    expect(q("AB", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].errors).toEqual([]);
   });
   it("Rogers $10 internet+mobility discount applies only in a combined option", () => {
     const comb = q("ON", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"], mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }], layout: "combined" } });
@@ -107,7 +107,7 @@ describe("documents, email and PDF", () => {
     for (const b of [t, h]) {
       expect(b).toContain(ALTERNATIVES_NOTE);
       expect(b).toContain("Option 2 of 2");
-      expect(b).toContain("Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+      expect(b).toContain("Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
     }
     expect(TELECOM_BRAND_LINES[0]).toBe("Winsalot Corp.");
     expect(t).not.toMatch(/commission/i);
@@ -206,7 +206,7 @@ describe("saved quotations filter and branding for all three quotation types", (
     it(`${mode}: email text, HTML and PDF carry the standard brand lines`, async () => {
       const d = { ...doc(mode, selections), isPreview: false, previewReason: null };
       expect(d.mode).toBe(mode);
-      const line = "Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.";
+      const line = "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.";
       expect(buildQuoteEmailText(d, "A").body).toContain(line);
       expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain(line);
       expect(d.brandLines).toContain(line);

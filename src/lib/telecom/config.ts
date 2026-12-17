@@ -99,7 +99,7 @@ export const TELECOM_INTERNET_BENEFITS = {
 export const TELECOM_BRAND_LINES = [
   "Winsalot Corp.",
   "Business Telecommunications Solutions",
-  "Prepared by Winsalot Corp. on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
+  "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
 ] as const;
 
 export type TelecomNavLink = { label: string; href: string };

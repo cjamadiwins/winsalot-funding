@@ -4,7 +4,7 @@ import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
 import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
-import { buildQuote, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
+import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
 import { ALTERNATIVES_NOTE } from "@/lib/telecom/quote-document";
@@ -29,7 +29,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
   const [province, setProvince] = useState<ProvinceCode>(revise ? revise.province : lead?.province && PROVINCES.includes(lead.province) ? lead.province : "ON");
   const [showPreview, setShowPreview] = useState(false);
   const [chosenMode, setMode] = useState<QuoteMode>(revise?.mode ?? initialMode);
-  // Rogers plans appear only where pricing and availability are confirmed (today: Ontario).
+  // Rogers plans appear only where pricing and availability are confirmed (Ontario, Alberta and British Columbia).
   const rogersAvailable = providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
   const mode: QuoteMode = rogersAvailable ? chosenMode : "bell";
   const [sel, setSel] = useState<Record<ProviderKey, ProviderSelection>>({
@@ -124,7 +124,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
       <div className="flex flex-wrap items-end gap-4 rounded-xl border bg-white p-4">
         <label className="text-sm">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Province</span>
-          <select value={province} onChange={(e) => setProvince(e.target.value as ProvinceCode)} className="rounded-md border px-2 py-1.5">
+          <select value={province} onChange={(e) => { const next = e.target.value as ProvinceCode; setProvince(next); setSel((cur) => ({ bell: cur.bell, rogers: cur.rogers, ...pruneSelectionsForProvince(cur, MOCK_CATALOGUE, next, TODAY) } as Record<ProviderKey, ProviderSelection>)); }} className="rounded-md border px-2 py-1.5">
             {PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </label>

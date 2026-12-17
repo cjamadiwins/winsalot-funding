@@ -32,12 +32,28 @@ beforeEach(async () => { await db.exec("reset role; select set_config('request.j
 afterAll(async () => { await db.close(); });
 
 describe("telecom_promotions", () => {
-  it("seeds only the Rogers CA$600 bill credit, unconfirmed, Ontario only, matching the code default", async () => {
+  it("seeds only the Rogers CA$600 bill credit, unconfirmed, Ontario only (migration 4)", async () => {
     const rows = (await db.query<Record<string, unknown>>("select * from telecom_promotions")).rows;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ provider: "rogers", amount_cents: 60000, eligibility_confirmed: false, kind: "bill_credit" });
-    expect(mapPromotionRow(rows[0])).toMatchObject({ ...DEFAULT_PROMOTIONS[0] });
+    expect(rows[0]).toMatchObject({ provider: "rogers", amount_cents: 60000, eligibility_confirmed: false, kind: "bill_credit", provinces: ["ON"] });
     expect(await count("select * from telecom_promotions where provider = 'bell'")).toBe(0);
+  });
+  it("migration 7 opens that one row to Ontario, Alberta and BC and matches the code default", async () => {
+    await db.exec(sql("20261217030000_telecom_rogers_credit_ab_bc.sql"));
+    const rows = (await db.query<Record<string, unknown>>("select * from telecom_promotions")).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ amount_cents: 60000, eligibility_confirmed: false, active: true, plan_ids: [], starts_on: null, expires_on: null });
+    expect(mapPromotionRow(rows[0])).toMatchObject({ ...DEFAULT_PROMOTIONS[0] });
+    expect(DEFAULT_PROMOTIONS[0].provinces).toEqual(["ON", "AB", "BC"]);
+    await db.exec(sql("20261217030000_telecom_rogers_credit_ab_bc.sql")); // idempotent
+    expect((await db.query<{ provinces: string[] }>("select provinces from telecom_promotions")).rows[0].provinces).toEqual(["ON", "AB", "BC"]);
+  });
+  it("migration 7 never overrides provinces an admin already chose, and touches no other table", async () => {
+    await db.exec("update telecom_promotions set provinces = array['ON','QC']");
+    await db.exec(sql("20261217030000_telecom_rogers_credit_ab_bc.sql"));
+    expect((await db.query<{ provinces: string[] }>("select provinces from telecom_promotions")).rows[0].provinces).toEqual(["ON", "QC"]);
+    expect(sql("20261217030000_telecom_rogers_credit_ab_bc.sql").replace(/^--.*$/gm, "")).not.toMatch(/create |drop |alter |delete |insert |grant |policy/i);
+    await db.exec("update telecom_promotions set provinces = array['ON','AB','BC']");
   });
   it("admin and enabled agents read; others read nothing", async () => {
     await asUser(admin); expect(await count("select * from telecom_promotions")).toBe(1);
