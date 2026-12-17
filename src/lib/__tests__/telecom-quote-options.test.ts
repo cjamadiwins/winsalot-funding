@@ -65,7 +65,8 @@ describe("Rogers mobility, landlines and quantities", () => {
     const ab = q("AB", "rogers", { rogers: { mobileLines: [{ planId: "rogers-mobile-55", qty: 1 }] } });
     expect(ab.quotes[0].errors).toEqual([]);
     expect(ab.quotes[0].taxCents).toBe(275);
-    expect(q("AB", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].errors).toEqual([]);
+    expect(q("AB", "rogers", { rogers: { internetIds: ["rogers-w-1500-3y-solo"] } }).quotes[0].errors).toEqual([]);
+    expect(q("AB", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].errors.join()).toMatch(/not available in AB/); // Ontario-only item
   });
   it("Rogers $10 internet+mobility discount applies only in a combined option", () => {
     const comb = q("ON", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"], mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }], layout: "combined" } });

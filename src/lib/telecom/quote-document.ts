@@ -39,6 +39,9 @@ export type QuoteDocProvider = {
   // Alternatives: each option is its own entry; they are never added together.
   // Shown under internet options only (never landline or mobility-only options).
   benefits?: { heading: string; items: QuoteBenefitItem[] };
+  // Rogers Western Canada bundled pricing: the cellphone/landline requirement, in
+  // the customer's words. Shown on screen, in the PDF and in the email.
+  bundleNotice?: string;
   optionLabel?: string;
   optionIndex?: number; // 1-based within this provider
   optionCount?: number; // options for this provider
@@ -87,6 +90,8 @@ export type QuoteRequestSnapshot = {
   currentMonthlyBillCents?: number | null;
 };
 
+export const ROGERS_BUNDLE_NOTICE =
+  "Bundled pricing requires an active Rogers cellphone or landline service. The charge for that service is not included in the internet price and is shown and billed separately.";
 export const BILL_CREDIT_NOT_DEDUCTED_NOTE = "This one-time credit is applied to your bill; it is not deducted from the monthly price.";
 
 // The standard branding block and dealer notice are ALWAYS rendered from the
@@ -157,6 +162,7 @@ export function buildQuoteDocument(args: {
     const internetRows: QuoteDocRow[] = internet
       ? [
           { label: "Internet speed", value: internet.speedText ? internet.speedText : internet.speedMbps ? (internet.speedMbps >= 1000 ? `${internet.speedMbps / 1000} Gbps` : `${internet.speedMbps} Mbps`) : internet.name },
+          ...(internet.pricingType ? [{ label: "Pricing", value: internet.pricingType === "bundled" ? "Bundled internet (requires Rogers cellphone or landline)" : "Internet only" }] : []),
           { label: "Monthly cost (before tax)", value: formatCents(internet.monthlyCents) },
           ...(internet.regularMonthlyCents ? [{ label: "Regular price (before tax)", value: formatCents(internet.regularMonthlyCents) }] : []),
           // TELUS: no contract commitment is stated until TELUS confirms one.
@@ -227,6 +233,7 @@ export function buildQuoteDocument(args: {
       ...(planDetails.length ? { planDetails } : {}),
       ...(billCredits.length ? { billCredits } : {}),
       ...(benefits ? { benefits } : {}),
+      ...(internet?.pricingType === "bundled" ? { bundleNotice: ROGERS_BUNDLE_NOTICE } : {}),
       optionLabel: q.optionLabel,
       optionIndex,
       optionCount,
@@ -316,6 +323,7 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     ...doc.providers.flatMap((p) => [
       `${optionTitle(p)}: ${p.subtotal} per month before tax${p.taxes.length ? ` + ${p.taxes.map((t) => `${t.name} ${t.amount}`).join(" + ")}` : ""} = ${p.monthlyTotal} per month after tax${p.term ? ` (${p.term})` : ""}${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax` : ""}.`,
       ...(p.planDetails ?? []).flatMap((d) => [`  ${d.plan}:`, ...d.features.map((f) => `  - ${f.highlight ? `**${f.text}**` : f.text}`)]),
+      ...(p.bundleNotice ? [`  - ${p.bundleNotice}`] : []),
       ...(p.billCredits ?? []).map((c) => `  - ${c.text}. ${c.note}`),
       ...(p.benefits ? [`  ${p.benefits.heading}:`, ...p.benefits.items.map((i) => `  - ${i.label} - ${i.strike ? `${i.strike} ` : ""}${i.value}`)] : []),
     ]),
@@ -366,6 +374,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
               .join("")}</div>`,
         )
         .join("");
+      const bundleNotice = p.bundleNotice ? `<div style="margin-top:8px;padding:8px;background:#fffbeb;border-left:3px solid #b45309;font-size:12px;color:#78350f">${esc(p.bundleNotice)}</div>` : "";
       const billCredits = (p.billCredits ?? [])
         .map((c) => `<div style="margin-top:8px;padding:8px;background:#ecfdf5;border:2px solid #15803d;border-radius:6px"><div style="font-size:14px;font-weight:bold;color:#15803d">${esc(c.text)}</div><div style="font-size:12px;color:#14532d;margin-top:2px">${esc(c.note)}</div></div>`)
         .join("");
@@ -375,7 +384,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
 <img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.provider === "telus" ? "TELUS" : p.providerName)}" height="32" style="height:32px;width:auto;max-width:100%;display:block;margin-bottom:8px;background:#ffffff;border:0">${p.provider === "telus" ? `<div style="height:3px;background:${TELUS_GREEN};margin:-2px 0 8px"></div>` : ""}
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (after tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
-${planDetails}${benefits}${oneTime}${billCredits}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
+${planDetails}${bundleNotice}${benefits}${oneTime}${billCredits}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">

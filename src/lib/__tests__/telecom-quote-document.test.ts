@@ -85,7 +85,9 @@ describe("follow-ups and expiry", () => {
 
 describe("quote request parsing", () => {
   it("rejects unknown provinces/modes and bounds quantities", () => {
-    expect(parseQuoteBody({ province: "MB", mode: "bell" }).ok).toBe(false);
+    expect(parseQuoteBody({ province: "NS", mode: "bell" }).ok).toBe(false);
+    expect(parseQuoteBody({ province: "MB", mode: "rogers" }).ok).toBe(true);
+    expect(parseQuoteBody({ province: "SK", mode: "rogers" }).ok).toBe(true);
     expect(parseQuoteBody({ province: "ON", mode: "x" }).ok).toBe(false);
     const r = parseQuoteBody({ province: "ON", mode: "rogers", selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 999 }, { planId: "a", qty: 2 }], landlineQty: -3 } } });
     expect(r.ok && r.value.input.selections.rogers?.mobileLines).toEqual([{ planId: "a", qty: 2 }]);

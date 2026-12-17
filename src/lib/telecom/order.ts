@@ -83,7 +83,7 @@ export type OrderFormInput = {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const POSTAL_RE = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d$/i;
-const PROVINCES = ["ON", "AB", "BC", "QC"];
+const PROVINCES = ["ON", "AB", "BC", "SK", "MB", "QC"];
 
 export function normalizePostalCode(v: string): string {
   const c = v.replace(/[\s-]/g, "").toUpperCase();

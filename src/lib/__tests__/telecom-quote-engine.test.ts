@@ -41,7 +41,7 @@ describe("catalogue seed matches the supplied price sheet", () => {
     expect(itemsFor(MOCK_CATALOGUE, "bell", "internet", "ON", ASOF).length).toBe(10);
   });
   it("Quebec is on standby until an admin activates it", () => {
-    expect(quotableProvinces(MOCK_CATALOGUE)).toEqual(["ON", "AB", "BC"]);
+    expect(quotableProvinces(MOCK_CATALOGUE)).toEqual(["ON", "AB", "BC", "SK", "MB"]);
     const blocked = buildQuote({ province: "QC", mode: "bell", selections: { bell: { internetId: "bell-qc-1000" } }, asOf: ASOF }, MOCK_CATALOGUE);
     expect(blocked.quotes).toEqual([]);
     expect(blocked.issuable).toBe(false);
@@ -151,7 +151,7 @@ describe("promotion expiry, validation and references", () => {
   it("rejects bad quantities and an unsupported province", () => {
     const q = buildQuote({ province: "ON", mode: "rogers", selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 1.5 }] } }, asOf: ASOF }, MOCK_CATALOGUE).quotes[0];
     expect(q.errors.length).toBeGreaterThan(0);
-    expect(buildQuote({ province: "MB" as never, mode: "bell", selections: {}, asOf: ASOF }, MOCK_CATALOGUE).quotes).toEqual([]);
+    expect(buildQuote({ province: "NS" as never, mode: "bell", selections: {}, asOf: ASOF }, MOCK_CATALOGUE).quotes).toEqual([]);
   });
   it("quote references are stable and parse back", () => {
     expect(formatQuoteRef(2026, 123)).toBe("WQ-2026-000123");

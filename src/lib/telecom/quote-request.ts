@@ -4,7 +4,7 @@ import type { ProvinceCode } from "./catalogue";
 import type { QuoteCustomer } from "./quote-document";
 import type { ProviderSelection, QuoteInput } from "./quote-engine";
 
-const PROVINCES: ProvinceCode[] = ["ON", "AB", "BC", "QC"];
+const PROVINCES: ProvinceCode[] = ["ON", "AB", "BC", "SK", "MB", "QC"];
 const MODES = ["bell", "rogers", "telus", "compare"] as const;
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");

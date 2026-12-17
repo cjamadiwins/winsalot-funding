@@ -228,7 +228,7 @@ export async function savePromotionAction(form: FormData): Promise<void> {
   const promo: Promotion = {
     id, provider: asProvider(form.get("provider")) ?? "rogers", name: text(form, "name", 120), kind: "bill_credit",
     amountCents: Number.isFinite(dollars) ? Math.round(dollars * 100) : 0,
-    provinces: list("provinces").map((p) => p.toUpperCase()).filter((p): p is Promotion["provinces"][number] => ["ON", "AB", "BC", "QC"].includes(p)),
+    provinces: list("provinces").map((p) => p.toUpperCase()).filter((p): p is Promotion["provinces"][number] => ["ON", "AB", "BC", "SK", "MB", "QC"].includes(p)),
     planIds: list("planIds"), startsOn: text(form, "startsOn", 10) || null, expiresOn: text(form, "expiresOn", 10) || null,
     eligibility: text(form, "eligibility", 800), eligibilityConfirmed: form.get("confirmed") === "on", active: form.get("active") === "on",
   };

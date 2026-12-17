@@ -39,7 +39,7 @@ describe("no sample statistics", () => {
 
 describe("36-month commitment on every package", () => {
   it("every active internet package is a confirmed 36-month term; Rogers Mobility has none", () => {
-    for (const i of MOCK_CATALOGUE.items.filter((x) => x.active && x.kind !== "mobility" && x.provider !== "telus")) {
+    for (const i of MOCK_CATALOGUE.items.filter((x) => x.active && x.kind !== "mobility" && x.provider !== "telus" && !x.id.startsWith("rogers-w-"))) {
       expect([i.id, i.termMonths, i.termConfirmed]).toEqual([i.id, TELECOM_CONTRACT_TERM_MONTHS, true]);
     }
     for (const i of MOCK_CATALOGUE.items.filter((x) => x.kind === "mobility")) expect([i.id, i.termMonths]).toEqual([i.id, null]);
@@ -81,7 +81,7 @@ describe("promotional credit placement", () => {
     expect(read("src/app/telecom/bell/page.tsx")).toMatch(/PromotionBanner provider="bell"/);
     expect(read("src/app/telecom/rogers/page.tsx")).toMatch(/PromotionBanner provider="rogers"/);
     expect(read("src/lib/telecom/config.ts")).toMatch(/Business Internet · 36-month commitment/);
-    expect(read("src/lib/telecom/config.ts")).toMatch(/Eligible Business Internet · 36-month commitment/);
+    expect(read("src/lib/telecom/config.ts")).toMatch(/Eligible Business Internet · 3- or 5-year commitment/);
     expect(read("src/lib/telecom/config.ts")).toMatch(/Applied to your second invoice\./);
   });
 });

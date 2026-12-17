@@ -461,10 +461,13 @@ describe("provinces", () => {
     expect([p.subtotal, p.taxes[0].amount, p.taxes[1].amount, p.monthlyTotal]).toEqual(["$75.00", "$3.75", "$5.25", "$84.00"]);
   });
   it("Rogers internet and mobility are offered in Ontario, Alberta and British Columbia; Quebec stays closed", () => {
-    for (const prov of ["ON", "AB", "BC"] as const) {
+    for (const prov of ["ON", "AB", "BC", "SK", "MB"] as const) {
       expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", prov, "2026-12-17")).toBe(true);
-      expect(itemsFor(MOCK_CATALOGUE, "rogers", "internet", prov, "2026-12-17").map((i) => i.id)).toEqual(["rogers-1500-fttb", "rogers-1500-nonfttb"]);
-      expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", prov, "2026-12-17").length).toBe(3);
+      const ids = itemsFor(MOCK_CATALOGUE, "rogers", "internet", prov, "2026-12-17").map((i) => i.id);
+      if (prov === "ON") expect(ids).toEqual(["rogers-1500-fttb", "rogers-1500-nonfttb"]);
+      else expect(ids).toHaveLength(24); // 6 speeds x 3/5-year x internet only/bundled
+      // Rogers mobility is quoted in ON, AB, BC (SK/MB have no mobility prices yet)
+      expect(itemsFor(MOCK_CATALOGUE, "rogers", "mobility", prov, "2026-12-17").length).toBe(["SK", "MB"].includes(prov) ? 0 : 3);
     }
     expect(itemsFor(MOCK_CATALOGUE, "rogers", "internet", "QC", "2026-12-17")).toEqual([]);
   });

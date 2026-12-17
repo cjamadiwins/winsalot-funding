@@ -167,7 +167,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   if (q.lines.length === 0 && q.errors.length === 0) q.errors.push("Nothing selected.");
 
   // Bundle discounts (only confirmed rules).
-  for (const rule of cat.bundleRules.filter((r) => r.provider === provider)) {
+  for (const rule of cat.bundleRules.filter((r) => r.provider === provider && (!r.provinces || r.provinces.includes(input.province)))) {
     if (!rule.confirmed) { q.warnings.push(`${rule.label}: not confirmed, not applied.`); continue; }
     const hasRequired = added.some((a) => a.item.kind === rule.requiresKind && (rule.eligiblePlanIds === null || rule.eligiblePlanIds.includes(a.item.id)));
     if (!hasRequired) continue;
@@ -261,7 +261,7 @@ export function expandOptions(sel: ProviderSelection, cat: Catalogue): ProviderS
 }
 
 export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
-  if (!["ON", "AB", "BC", "QC"].includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
+  if (!["ON", "AB", "BC", "SK", "MB", "QC"].includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
     return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `${input.province} is not open for quoting.` };
   }
   // Side by side: only providers that have something quotable in this province
