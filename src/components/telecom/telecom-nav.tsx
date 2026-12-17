@@ -1,4 +1,4 @@
-import { ArrowLeft, Banknote, FileText, Settings, HandCoins, LayoutDashboard, PhoneCall, RadioTower, Send, Smartphone, Tag, Wifi } from "lucide-react";
+import { ArrowLeft, Banknote, ClipboardList, FileText, Settings, HandCoins, LayoutDashboard, PhoneCall, RadioTower, Send, Smartphone, Tag, Wifi } from "lucide-react";
 import type { CrmNavItem } from "@/components/crm-ui/CrmShell";
 import { TELECOM_ADMIN_NAV_LINKS, TELECOM_NAV_LINKS } from "@/lib/telecom/config";
 
@@ -9,6 +9,7 @@ const ICONS: Record<string, React.ReactNode> = {
   "/telecom/call-lists": <PhoneCall />,
   "/telecom/pricing": <Tag />,
   "/telecom/quotes": <FileText />,
+  "/telecom/orders": <ClipboardList />,
   "/telecom/submissions": <Send />,
   "/telecom/sales": <HandCoins />,
   "/telecom/commissions": <Banknote />,

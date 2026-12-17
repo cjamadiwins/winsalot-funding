@@ -11,6 +11,7 @@ export default function ProviderCampaign({ provider, stats }: { provider: Teleco
   const links = [
     { label: "Pricing", href: `/telecom/pricing?provider=${provider}` },
     { label: "Build a quote", href: `/telecom/quotes?provider=${provider}` },
+    { label: "Orders", href: `/telecom/orders?provider=${provider}` },
     { label: "Call lists", href: `/telecom/call-lists?provider=${provider}` },
     { label: "Submissions", href: `/telecom/submissions?provider=${provider}` },
     { label: "Sales pipeline", href: `/telecom/sales?provider=${provider}` },

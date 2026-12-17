@@ -32,10 +32,10 @@ describe("province focus", () => {
 });
 
 describe("telecom nav", () => {
-  it("has the 8 required items, all under /telecom", () => {
+  it("has the 9 required items (8 + Customer Orders), all under /telecom", () => {
     expect(TELECOM_NAV_LINKS.map((l) => l.label)).toEqual([
       "Telecom Overview", "Bell Business", "Rogers Business", "Telecom Call Lists",
-      "Pricing Catalogue", "Customer Quotations", "Partner Submissions", "Sales & Commissions",
+      "Pricing Catalogue", "Customer Quotations", "Customer Orders", "Partner Submissions", "Sales & Commissions",
     ]);
     expect(TELECOM_NAV_LINKS.every((l) => l.href === "/telecom" || l.href.startsWith("/telecom/"))).toBe(true);
   });
