@@ -11,12 +11,19 @@ describe("Service Availability Checker (internal only)", () => {
     expect(readFileSync("src/components/telecom/ProviderCampaign.tsx", "utf8")).toMatch(/<ServiceAvailabilityChecker provider=\{provider\}/);
     expect(readFileSync("src/components/telecom/ServiceAvailabilityChecker.tsx", "utf8")).toMatch(/target="_blank"[\s\S]*rel="noopener noreferrer"/);
   });
+  it("has Bell (blue) and Rogers (red) 'Check Service Availability' buttons on the dashboards and the quote builder", () => {
+    const c = readFileSync("src/components/telecom/ServiceAvailabilityChecker.tsx", "utf8");
+    expect(c).toContain("Bell – Check Service Availability");
+    expect(c).toContain("Rogers – Check Service Availability");
+    expect(c).toMatch(/provider === "bell" \? "#0057B8" : "#DA291C"/);
+    expect(readFileSync("src/components/telecom/QuoteBuilder.tsx", "utf8")).toMatch(/<ServiceAvailabilityButton provider=\{p\} \/>/);
+  });
   it("never reaches quotes, emails, PDFs or order code", () => {
     const dir = "src/lib/telecom";
     for (const f of readdirSync(dir).filter((x) => /^(quote|order|email|partner|notif)/.test(x) && /\.tsx?$/.test(x))) {
       expect(readFileSync(`${dir}/${f}`, "utf8"), f).not.toMatch(/TELECOM_AVAILABILITY_URLS|ServiceAvailability|Service Availability Checker/i);
     }
-    for (const f of ["QuoteBuilder.tsx", "SubmitOrderButton.tsx"]) {
+    for (const f of ["SubmitOrderButton.tsx", "OrderForm.tsx"]) {
       try { expect(readFileSync(`src/components/telecom/${f}`, "utf8")).not.toMatch(/ServiceAvailability/); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
     }
   });
