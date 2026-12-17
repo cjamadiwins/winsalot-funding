@@ -63,6 +63,18 @@ export const TELECOM_NOT_DEALER_NOTICE =
 // Benefits included with every Bell and Rogers Business Internet package (not
 // landline or mobility). The installation fee is WAIVED: it is shown as a
 // benefit and is never added to any total.
+// Every Bell and Rogers business package carries a 3-year commitment (confirmed).
+export const TELECOM_CONTRACT_TERM_MONTHS = 36;
+
+// Promotional credit banners (campaign dashboards, pricing pages). Same green
+// styling for both providers. The Bell amount mirrors the catalogue credit; the
+// Rogers amount comes from the active Rogers promotion.
+export const TELECOM_CREDIT_BANNERS = {
+  bell: { amountCents: 35000, qualifier: "Business Internet · 36-month commitment" },
+  rogers: { amountCents: 60000, qualifier: "Eligible Business Internet · 36-month commitment" },
+} as const;
+export const TELECOM_CREDIT_BANNER_TIMING = "Applied to your second invoice.";
+
 export const TELECOM_INTERNET_BENEFITS = {
   heading: "Included with your internet package",
   modem: "Modem included",

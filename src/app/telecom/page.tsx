@@ -1,6 +1,6 @@
 import Link from "next/link";
 import ProviderLogo from "@/components/telecom/ProviderLogo";
-import { ComingSoon, FilterNote, PageHeader, ProvinceFocus } from "@/components/telecom/TelecomPageParts";
+import { FilterNote, PageHeader, ProvinceFocus } from "@/components/telecom/TelecomPageParts";
 import {
   TELECOM_CAMPAIGN_CATEGORY, TELECOM_CAMPAIGN_OWNER, TELECOM_NOT_DEALER_NOTICE, TELECOM_PARTNER_NAME,
   TELECOM_PROVIDERS, parseProviderFilter, type TelecomProviderKey,
@@ -29,9 +29,6 @@ export default async function TelecomOverviewPage({ searchParams }: { searchPara
           );
         })}
       </div>
-      <ComingSoon phase="Phase 2+">
-        Campaign statistics, sales pipelines and commission reporting appear here once telecom data tables are approved and applied. Nothing is calculated or shown from existing client campaigns.
-      </ComingSoon>
       <p className="mt-6 text-xs text-slate-500">{TELECOM_NOT_DEALER_NOTICE}</p>
     </>
   );

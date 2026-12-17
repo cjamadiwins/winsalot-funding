@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { ProviderBand } from "./TelecomPageParts";
 import { TELECOM_PROVIDERS, type TelecomProviderKey } from "@/lib/telecom/config";
-import { MOCK_PIPELINE_COUNTS } from "@/lib/telecom/mock-data";
+import { showCount, type ProviderStats } from "@/lib/telecom/stats";
 import { TELECOM_PIPELINE_STAGES, TELECOM_STAGE_LABELS } from "@/lib/telecom/pipeline";
 
 // One provider's campaign workspace. Statistics are scoped to this provider only.
-export default function ProviderCampaign({ provider }: { provider: TelecomProviderKey }) {
+export default function ProviderCampaign({ provider, stats }: { provider: TelecomProviderKey; stats: ProviderStats }) {
   const p = TELECOM_PROVIDERS[provider];
-  const counts = MOCK_PIPELINE_COUNTS[provider];
-  const total = TELECOM_PIPELINE_STAGES.reduce((n, s) => n + (counts[s] ?? 0), 0);
+  const counts = stats.stages;
   const links = [
     { label: "Pricing", href: `/telecom/pricing?provider=${provider}` },
     { label: "Build a quote", href: `/telecom/quotes?provider=${provider}` },
@@ -19,17 +18,16 @@ export default function ProviderCampaign({ provider }: { provider: TelecomProvid
   return (
     <>
       <ProviderBand provider={provider} subtitle={p.tagline} />
-      <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Sample statistics for layout review only.</p>
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Leads in pipeline" value={String(total)} accent={p.accent} />
-        <Stat label="Quotes sent" value={String(counts.quote_sent ?? 0)} accent={p.accent} />
-        <Stat label="Submitted to partner" value={String(counts.submitted_to_partner ?? 0)} accent={p.accent} />
+        <Stat label="Leads in pipeline" value={showCount(stats.leads)} accent={p.accent} />
+        <Stat label="Quotes sent" value={showCount(counts.quote_sent)} accent={p.accent} />
+        <Stat label="Submitted to partner" value={showCount(counts.submitted_to_partner)} accent={p.accent} />
       </div>
       <h2 className="mb-2 text-sm font-semibold text-slate-800">Pipeline</h2>
       <div className="mb-6 flex flex-wrap gap-2">
         {TELECOM_PIPELINE_STAGES.map((s) => (
           <span key={s} className="rounded-full border px-3 py-1 text-xs" style={{ borderColor: p.accent }}>
-            {TELECOM_STAGE_LABELS[s]}: <b>{counts[s] ?? 0}</b>
+            {TELECOM_STAGE_LABELS[s]}: <b>{showCount(counts[s])}</b>
           </span>
         ))}
       </div>

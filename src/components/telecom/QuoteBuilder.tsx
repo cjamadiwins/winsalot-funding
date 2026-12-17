@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
+import PromotionBanner from "./PromotionBanner";
 import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
@@ -143,7 +144,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
         </label>
       </div>
 
-      <div className={`grid gap-5 ${providers.length === 2 ? "lg:grid-cols-2" : ""}`}>
+      <div className={`grid gap-x-5 gap-y-5 ${providers.length === 2 ? "lg:grid-cols-2 lg:grid-rows-[repeat(5,auto)] lg:gap-y-0" : ""}`}>
         {providers.map((p) => {
           const internet = itemsFor(MOCK_CATALOGUE, p, "internet", province, TODAY);
           const mobile = itemsFor(MOCK_CATALOGUE, p, "mobility", province, TODAY);
@@ -151,11 +152,14 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
           const providerQuotes = result.quotes.filter((q) => q.provider === p);
           const accent = TELECOM_PROVIDERS[p].accent;
           return (
-            <section key={p} className="rounded-xl border bg-white" style={{ borderColor: accent }}>
+            // Five fixed rows (heading, controls, packages, credit banner, quotation preview).
+            // In side-by-side mode each provider card is a subgrid over the same five rows,
+            // so headings, controls, banners and previews start at identical positions.
+            <section key={p} className={`rounded-xl border bg-white text-sm ${providers.length === 2 ? "max-lg:mb-0 lg:row-span-5 lg:grid lg:grid-rows-subgrid" : ""}`} style={{ borderColor: accent }} data-provider-card={p}>
               <div className="px-4 py-3" style={{ backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
                 <ProviderLogo provider={p} showName />
               </div>
-              <div className="space-y-3 p-4 text-sm">
+              <div className="space-y-3 px-4 pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button type="button" onClick={() => selectAll(p, internet.map((i) => i.id), mobile.map((m) => m.id), landline.length > 0)} className="rounded-md border border-slate-900 px-2 py-1 text-xs font-medium">
                     Select all available packages
@@ -170,6 +174,8 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                   ))}
                   <span className="text-slate-500">{sel[p].layout === "separate" ? "Each package is its own option." : "Mobility/landline lines are added to each internet package."}</span>
                 </div>
+              </div>
+              <div className="space-y-3 px-4 pt-3">
                 {internet.length > 0 && (
                   <fieldset>
                     <legend className="mb-1 text-xs font-semibold text-slate-600">Internet packages (alternatives)</legend>
@@ -209,10 +215,14 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                   </label>
                 )}
 
+              </div>
+              <div className="px-4 pt-3">
+                <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />
                 {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetIds?.[0], asOf: TODAY }).map(promotionNotice).map((n) => (
-                  <p key={n.id} className="text-xs font-semibold" style={{ color: accent }}>{n.detail} (applies to options that include internet)</p>
+                  <p key={n.id} className="mb-2 text-xs font-semibold" style={{ color: accent }}>{n.detail} (applies to options that include internet)</p>
                 ))}
-
+              </div>
+              <div className="space-y-3 px-4 pb-4">
                 {providerQuotes.length > 1 && <p className="rounded bg-slate-100 p-2 text-xs font-medium">{ALTERNATIVES_NOTE}</p>}
                 {providerQuotes.map((quote, idx) => <OptionCard key={idx} quote={quote} index={idx + 1} count={providerQuotes.length} />)}
               </div>

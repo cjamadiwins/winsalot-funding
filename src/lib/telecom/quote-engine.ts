@@ -1,4 +1,5 @@
 import {
+  displayRank,
   isOffered,
   providerAvailableIn,
   type Catalogue,
@@ -186,13 +187,12 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
     if (!it.creditConfirmed) { q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents, month: it.creditMonth, applied: false, reason: "Not confirmed" }); continue; }
     q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents * a.qty, month: it.creditMonth, applied: true });
   }
-  for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit and contract conditions to be confirmed.`);
+  for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit to be confirmed.`);
   q.appliedCreditsCents = q.credits.filter((c) => c.applied).reduce((s, c) => s + c.cents, 0);
 
   // Term: only report when every line's term is confirmed and they agree.
   const terms = added.filter((a) => a.item.termConfirmed && a.item.termMonths != null).map((a) => a.item.termMonths as number);
   const unconfirmedTerm = added.some((a) => !a.item.termConfirmed);
-  if (unconfirmedTerm) q.warnings.push("Contract term is not confirmed for every selected item.");
   if (terms.length > 0 && !unconfirmedTerm && new Set(terms).size === 1) q.termMonths = terms[0];
 
   if (input.currentMonthlyBillCents != null && q.errors.length === 0) q.monthlySavingsCents = input.currentMonthlyBillCents - q.monthlyTotalCents;
@@ -209,9 +209,11 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
 //  - separate: every internet package, every mobility plan and the landline
 //    is its own option (each with its own quantity).
 export function expandOptions(sel: ProviderSelection, cat: Catalogue): ProviderSelection[] {
-  void cat;
-  const internetIds = [...new Set([...(sel.internetIds ?? []), ...(sel.internetId ? [sel.internetId] : [])])];
-  const mobile = (sel.mobileLines ?? []).filter((m) => m.qty > 0);
+  // Options always follow the catalogue display order (lowest to highest speed,
+  // then mobility, then landline), never the order packages were clicked.
+  const rank = (id: string) => displayRank(cat, id);
+  const internetIds = [...new Set([...(sel.internetIds ?? []), ...(sel.internetId ? [sel.internetId] : [])])].sort((a, b) => rank(a) - rank(b));
+  const mobile = (sel.mobileLines ?? []).filter((m) => m.qty > 0).sort((a, b) => rank(a.planId) - rank(b.planId));
   const landline = sel.landlineQty && sel.landlineQty > 0 ? sel.landlineQty : 0;
   if (sel.layout === "separate") {
     const opts: ProviderSelection[] = [

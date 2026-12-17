@@ -24,7 +24,7 @@ describe("quote document", () => {
   it("shows speed, monthly cost, term and credit for Bell, with a comparison", () => {
     const d = doc(confirmed);
     const bell = d.providers.find((p) => p.provider === "bell")!;
-    expect(bell.internetRows.map((r) => r.value)).toEqual(["1 Gbps", "$69.95", "36 months", "$350.00 applied in month 2"]);
+    expect(bell.internetRows.map((r) => r.value)).toEqual(["1 Gbps", "$69.95", "36 months", "CA$350.00 bill credit applied to your second invoice"]);
     expect(d.providers).toHaveLength(2);
     expect(d.comparison).toMatch(/lower monthly total/);
     expect(d.validUntil).toBe("2027-01-15");
@@ -42,9 +42,9 @@ describe("quote document", () => {
     const bad = buildQuoteDocument({ ref: "X", issuedOn: "2026-12-16", validityDays: null, customer: { ...customer, email: "nope" }, catalogue: confirmed, input: { province: "ON", mode: "bell", asOf: "2026-12-16", selections: { bell: { internetId: "bell-on-1000" } } } });
     expect(canEmailQuote(bad).ok).toBe(false);
   });
-  it("8 Gbps shows the $350 month-2 credit and an unconfirmed term", () => {
+  it("8 Gbps shows the $350 month-2 credit and the 36-month term", () => {
     const d = buildQuoteDocument({ ref: "X", issuedOn: "2026-12-16", validityDays: null, customer, catalogue: confirmed, input: { province: "ON", mode: "bell", asOf: "2026-12-16", selections: { bell: { internetId: "bell-on-8000" } } } });
-    expect(d.providers[0].internetRows.map((r) => r.value).slice(2)).toEqual(["To be confirmed", "$350.00 applied in month 2"]);
+    expect(d.providers[0].internetRows.map((r) => r.value).slice(2)).toEqual(["36 months", "CA$350.00 bill credit applied to your second invoice"]);
   });
   it("Quebec quotes are blocked while on standby and use QC pricing once active", () => {
     const qcInput = { province: "QC" as const, mode: "bell" as const, asOf: "2026-12-16", selections: { bell: { internetId: "bell-qc-1000" } } };

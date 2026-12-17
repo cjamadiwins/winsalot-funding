@@ -89,8 +89,7 @@ function bellInternet(province: "ON" | "QC", speedMbps: number, dollars: number,
     monthlyCents: Math.round(dollars * 100),
     provinces: [province],
     provincesConfirmed: true,
-    // Supplied pricing sheet: three-year term and $350 credit in month 2
-    // (the 8 Gbps package keeps the credit; its term is still to be confirmed).
+    // Supplied pricing sheet: three-year (36-month) term and $350 credit applied to the second invoice.
     termMonths: 36,
     termConfirmed: true,
     signupCreditCents: 35000,
@@ -120,9 +119,9 @@ export const MOCK_CATALOGUE: Catalogue = {
     // 8 Gbps: contract and credit conditions require confirmation.
     bellOntarioInternet(8000, 185.0, {
       // Every Bell Business Internet package carries the $350 credit in month 2.
-      termMonths: null,
-      termConfirmed: false,
-      notes: "Contract term to be confirmed.",
+      termMonths: 36,
+      termConfirmed: true,
+      notes: "",
     }),
     // Quebec: loaded but on standby (settings.standbyProvinces) until an admin activates it.
     ...[5, 10, 15, 25].map((s) => bellQuebecInternet(s, 44.95)),
@@ -133,9 +132,9 @@ export const MOCK_CATALOGUE: Catalogue = {
     bellQuebecInternet(3000, 84.95),
     bellQuebecInternet(8000, 149.95, {
       // Every Bell Business Internet package carries the $350 credit in month 2.
-      termMonths: null,
-      termConfirmed: false,
-      notes: "Contract term to be confirmed.",
+      termMonths: 36,
+      termConfirmed: true,
+      notes: "",
     }),
     {
       id: "bell-abbc-1500",
@@ -145,8 +144,8 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 7500,
       provinces: ["AB", "BC"],
       provincesConfirmed: true,
-      termMonths: null,
-      termConfirmed: false,
+      termMonths: 36,
+      termConfirmed: true,
       signupCreditCents: 35000,
       creditMonth: 2,
       creditConfirmed: true,
@@ -154,7 +153,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       promoExpires: null,
       active: true,
       speedMbps: 1500,
-      notes: "Contract term to be confirmed.",
+      notes: "",
     },
     {
       id: "bell-landline",
@@ -164,15 +163,15 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 2871,
       provinces: ALL,
       provincesConfirmed: false,
-      termMonths: null,
-      termConfirmed: false,
+      termMonths: 36,
+      termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
       creditConfirmed: false,
       installFeeCents: null,
       promoExpires: null,
       active: true,
-      notes: "Provincial availability and terms to be confirmed.",
+      notes: "Provincial availability to be confirmed.",
     },
     {
       id: "rogers-1500-fttb",
@@ -182,8 +181,8 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 8000,
       provinces: ["ON"],
       provincesConfirmed: true,
-      termMonths: null,
-      termConfirmed: false,
+      termMonths: 36,
+      termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
       creditConfirmed: false,
@@ -192,7 +191,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       active: true,
       speedMbps: 1500,
       area: "fttb",
-      notes: "Contract term to be confirmed. The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
+      notes: "The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
     },
     {
       id: "rogers-1500-nonfttb",
@@ -202,8 +201,8 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 9000,
       provinces: ["ON"],
       provincesConfirmed: true,
-      termMonths: null,
-      termConfirmed: false,
+      termMonths: 36,
+      termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
       creditConfirmed: false,
@@ -212,7 +211,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       active: true,
       speedMbps: 1500,
       area: "non_fttb",
-      notes: "Contract term to be confirmed. The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
+      notes: "The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
     },
     {
       id: "rogers-mobile-40",
@@ -222,8 +221,8 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 4000,
       provinces: ALL,
       provincesConfirmed: true,
-      termMonths: null,
-      termConfirmed: false,
+      termMonths: 36,
+      termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
       creditConfirmed: false,
@@ -241,8 +240,8 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 5500,
       provinces: ALL,
       provincesConfirmed: true,
-      termMonths: null,
-      termConfirmed: false,
+      termMonths: 36,
+      termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
       creditConfirmed: false,
@@ -260,8 +259,8 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 6500,
       provinces: ALL,
       provincesConfirmed: true,
-      termMonths: null,
-      termConfirmed: false,
+      termMonths: 36,
+      termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
       creditConfirmed: false,
@@ -344,8 +343,30 @@ export function isOffered(item: CatalogueItem): boolean {
   return item.provider !== "rogers" || item.provincesConfirmed;
 }
 
+// THE display order for packages: internet first (lowest to highest speed, then
+// price), then mobility, then landline; ties keep catalogue order. The package
+// selection list, generated quotation options, email, PDF and the pricing page
+// all use this one ordering.
+const KIND_RANK: Record<ProductKind, number> = { internet: 0, mobility: 1, landline: 2 };
+export function displaySorted(items: CatalogueItem[]): CatalogueItem[] {
+  return items
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) =>
+      KIND_RANK[a.item.kind] - KIND_RANK[b.item.kind] ||
+      (a.item.kind === "internet" ? (a.item.speedMbps ?? 0) - (b.item.speedMbps ?? 0) || a.item.monthlyCents - b.item.monthlyCents : 0) ||
+      a.idx - b.idx,
+    )
+    .map((x) => x.item);
+}
+
+// Position of an item id in the display order (unknown ids sort last).
+export function displayRank(cat: Catalogue, id: string): number {
+  const i = displaySorted(cat.items).findIndex((x) => x.id === id);
+  return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+}
+
 export function itemsFor(cat: Catalogue, provider: ProviderKey, kind: ProductKind, province: ProvinceCode, asOf: string): CatalogueItem[] {
-  return cat.items.filter(
+  return displaySorted(cat.items).filter(
     (i) => i.active && isOffered(i) && i.provider === provider && i.kind === kind && i.provinces.includes(province) && (!i.promoExpires || i.promoExpires >= asOf)
   );
 }

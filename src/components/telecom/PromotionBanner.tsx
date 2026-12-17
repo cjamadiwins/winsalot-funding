@@ -1,32 +1,34 @@
-import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
-import { promotionNotice, type Promotion } from "@/lib/telecom/promotions";
+import ProviderLogo from "@/components/telecom/ProviderLogo";
+import { TELECOM_CREDIT_BANNER_TIMING, TELECOM_CREDIT_BANNERS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
+import { type Promotion } from "@/lib/telecom/promotions";
 import type { ProviderKey } from "@/lib/telecom/catalogue";
 
-// Highlights a provider's active promotions (the Rogers CA$600 bill credit).
-// Always shows the cautious "bill credit - not cash back" wording and whether
-// eligibility has been confirmed. Renders nothing for a provider with no promotion.
+function bannerAmount(cents: number): string {
+  return `CA$${(cents / 100).toLocaleString("en-CA", { maximumFractionDigits: 0 })}`;
+}
+
+// Green promotional credit banner, identical in style for Bell and Rogers.
+// Bell: the $350 catalogue credit on every Bell Business Internet package.
+// Rogers: the active Rogers promotion (hidden if an admin switched it off).
+// Display only: the credit itself is applied by the quote engine, never here.
 export default function PromotionBanner({ provider, promotions, asOf }: { provider: ProviderKey; promotions: Promotion[]; asOf: string }) {
   const meta = TELECOM_PROVIDERS[provider];
-  // Shown to staff in every province (the quote builder applies the province/plan filters).
-  const items = promotions.filter((p) => p.active && p.provider === provider && (!p.expiresOn || p.expiresOn >= asOf));
-  if (!items.length) return null;
+  const cfg = TELECOM_CREDIT_BANNERS[provider];
+  let cents: number = cfg.amountCents;
+  if (provider === "rogers") {
+    const promo = promotions.find((p) => p.active && p.provider === "rogers" && (!p.expiresOn || p.expiresOn >= asOf));
+    if (!promo) return null;
+    cents = promo.amountCents;
+  }
   return (
-    <div className="mb-4 space-y-2">
-      {items.map((p) => {
-        const n = promotionNotice(p);
-        return (
-          <div key={p.id} className="rounded-xl border-2 p-4" style={{ borderColor: meta.accent, backgroundColor: meta.accentSoft }}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-lg font-bold" style={{ color: meta.accent }}>{n.headline}</span>
-            </div>
-            <p className="mt-1 text-sm text-slate-700">{n.detail}</p>
-            <p className="mt-1 text-xs text-slate-500">
-              {p.provinces.length ? `Provinces: ${p.provinces.join(", ")}` : "All provinces"} · {p.planIds.length ? `Plans: ${p.planIds.join(", ")}` : "All Rogers internet plans"}
-              {p.startsOn ? ` · from ${p.startsOn}` : ""}{p.expiresOn ? ` · until ${p.expiresOn}` : ""}
-            </p>
-          </div>
-        );
-      })}
+    <div className="mb-4 rounded-xl border-2 border-emerald-600 bg-emerald-50 p-4" data-credit-banner={provider}>
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-emerald-900">
+        <ProviderLogo provider={provider} />
+        <span>{meta.name}</span>
+      </div>
+      <div className="text-2xl font-bold text-emerald-700">{bannerAmount(cents)} Bill Credit</div>
+      <p className="mt-1 text-sm text-emerald-900">{TELECOM_CREDIT_BANNER_TIMING}</p>
+      <p className="text-sm font-medium text-emerald-900">{cfg.qualifier}</p>
     </div>
   );
 }
