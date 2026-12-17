@@ -1,7 +1,9 @@
 import "server-only";
 import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
-import { TELECOM_LOGO_ASSETS } from "./config";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS } from "./config";
 import type { QuoteDocument, QuoteDocProvider } from "./quote-document";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
@@ -23,23 +25,41 @@ const s = StyleSheet.create({
   value: { fontSize: 9.5, marginTop: 1 },
   provBar: { flexDirection: "row", alignItems: "center", padding: 6, marginTop: 10 },
   provName: { fontSize: 12, fontWeight: 700, color: "#ffffff" },
-  provLogo: { height: 22, marginRight: 8 },
+  provLogo: { height: 26, marginRight: 8 },
   row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   total: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderTopWidth: 1, borderTopColor: "#cbd5e1", marginTop: 3, fontWeight: 700 },
   small: { fontSize: 8, color: "#475569", lineHeight: 1.4, marginTop: 3 },
   footer: { position: "absolute", bottom: 22, left: 40, right: 40, textAlign: "center", fontSize: 7, color: "#94a3b8", borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 5 },
 });
 
+const logoCache = new Map<string, { data: Buffer; format: "jpg" }>();
+function logoSource(provider: "bell" | "rogers") {
+  const asset = TELECOM_LOGO_ASSETS[provider];
+  if (!asset) return null;
+  let hit = logoCache.get(asset);
+  if (!hit) {
+    try { hit = { data: readFileSync(join(process.cwd(), "public", asset)), format: "jpg" }; } catch { return null; }
+    logoCache.set(asset, hit);
+  }
+  return hit;
+}
+
 function Provider({ p }: { p: QuoteDocProvider }) {
-  const asset = TELECOM_LOGO_ASSETS[p.provider];
+  const logo = logoSource(p.provider);
   return (
     <View wrap={false}>
-      <View style={[s.provBar, { backgroundColor: p.accent }]}>
-        {/* react-pdf Image takes a src; only rendered once approved artwork exists */}
-        {/* eslint-disable-next-line jsx-a11y/alt-text */}
-        {asset ? <Image src={asset} style={s.provLogo} /> : null}
-        <Text style={s.provName}>{p.providerName}</Text>
-      </View>
+      {logo ? (
+        // Original-colour logo on white, with the provider accent as a rule - never recoloured.
+        <View style={[s.provBar, { backgroundColor: "#ffffff", borderBottomWidth: 2, borderBottomColor: p.accent, paddingHorizontal: 0 }]}>
+          {/* eslint-disable-next-line jsx-a11y/alt-text */}
+          <Image src={logo} style={[s.provLogo, { width: 26 * TELECOM_LOGO_ASPECT[p.provider] }]} />
+          <Text style={[s.provName, { color: p.accent }]}>{p.providerName}</Text>
+        </View>
+      ) : (
+        <View style={[s.provBar, { backgroundColor: p.accent }]}>
+          <Text style={s.provName}>{p.providerName}</Text>
+        </View>
+      )}
       {p.internetRows.map((r) => (
         <View key={r.label} style={s.row}><Text>{r.label}</Text><Text>{r.value}</Text></View>
       ))}

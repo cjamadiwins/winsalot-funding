@@ -82,8 +82,16 @@ export const TELECOM_ADMIN_NAV_LINKS: TelecomNavLink[] = [
 // in public/telecom-logos/ and set the paths here. While null, every logo
 // slot renders a neutral text wordmark in the provider's accent colour.
 export const TELECOM_LOGO_ASSETS: Record<TelecomProviderKey, string | null> = {
-  bell: null,
-  rogers: null,
+  bell: "/telecom-logos/bell-logo.jpg",
+  rogers: "/telecom-logos/rogers-logo.jpg",
+};
+
+// Width / height of each logo file (margins trimmed, artwork and brand colours
+// untouched). Both are rendered at the SAME height so the two campaigns read
+// as equals; width follows the artwork's own proportions.
+export const TELECOM_LOGO_ASPECT: Record<TelecomProviderKey, number> = {
+  bell: 727 / 458,
+  rogers: 996 / 294,
 };
 
 export type TelecomProviderFilter = TelecomProviderKey | "all";
