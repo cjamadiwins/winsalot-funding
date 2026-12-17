@@ -4,6 +4,7 @@ import { loadLeadgenLeadDetail } from "@/lib/leadgen-lead-detail-data";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { fetchClientServices } from "@/lib/leadgen-client-services-data";
 import QualificationPanel from "@/components/leadgen/QualificationPanel";
+import PrepareQuoteButton from "@/components/telecom/PrepareQuoteButton";
 import { loadQualificationPanelData } from "@/lib/leadgen-appointment-qc";
 import LeadDetailClient, { type LeadDetailActions } from "@/components/leadgen/LeadDetailClient";
 import { assignLeadAction, deleteLeadgenLeadAction } from "../actions";
@@ -98,6 +99,7 @@ export default async function LeadgenAdminLeadDetailPage({
 
   return (
     <>
+      <PrepareQuoteButton leadId={detail.lead.id} campaignId={detail.lead.campaign_id} />
       {qualificationPanel && (
         <QualificationPanel
           leadId={detail.lead.id}

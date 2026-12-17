@@ -24,9 +24,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   // The commission-paid date is Winsalot revenue information: only fetched for admins.
   const columns = `id, ref, provider, quote_id, draft, status, rejection_reason, submitted_on, sale_confirmed_on, installed_on, created_at${isAdmin ? ", commission_paid_on" : ""}`;
   const { data: referrals } = await db.from("telecom_referrals").select(columns).returns<Record<string, unknown>[]>().order("created_at", { ascending: false }).limit(200);
-  const { data: quotes } = await db.from("telecom_quotes").select("id, ref, document, created_at").order("created_at", { ascending: false }).limit(100);
+  const { data: quotes } = await db.from("telecom_quotes").select("id, ref, document, status, created_at").order("created_at", { ascending: false }).limit(100);
   const quoteRef = new Map((quotes ?? []).map((q) => [q.id as string, q.ref as string]));
-  const referable = (quotes ?? []).filter((q) => !(q.document as { isPreview?: boolean }).isPreview);
+  // Only quotations the customer has said yes to (status "accepted") can be referred.
+  const referable = (quotes ?? []).filter((q) => q.status === "accepted" && !(q.document as { isPreview?: boolean }).isPreview);
   const rows = (referrals ?? []).filter((r) => filter === "all" || r.provider === filter);
   return (
     <>
@@ -39,7 +40,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         <h2 className="text-sm font-semibold sm:col-span-2 lg:col-span-4">Submit a referral for approval</h2>
         <label className="block"><span className="mb-1 block text-xs font-semibold text-slate-600">Quotation</span>
           <select name="quoteId" required className="w-full rounded-md border px-2 py-1.5">
-            <option value="">Select a saved quotation</option>
+            <option value="">Select a quotation the customer accepted</option>
             {referable.map((q) => <option key={q.id as string} value={q.id as string}>{q.ref as string} - {(q.document as { customer: { businessName: string } }).customer.businessName}</option>)}
           </select></label>
         <label className="block"><span className="mb-1 block text-xs font-semibold text-slate-600">Customer is interested in</span>

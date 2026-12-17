@@ -23,7 +23,7 @@ function selection(v: unknown): ProviderSelection {
   };
 }
 
-export function parseQuoteBody(json: unknown): { ok: true; value: { customer: QuoteCustomer; input: Omit<QuoteInput, "asOf"> } } | { ok: false; error: string } {
+export function parseQuoteBody(json: unknown): { ok: true; value: { customer: QuoteCustomer; input: Omit<QuoteInput, "asOf">; leadId: string | null } } | { ok: false; error: string } {
   if (!json || typeof json !== "object") return { ok: false, error: "Invalid request." };
   const o = json as Record<string, unknown>;
   if (!PROVINCES.includes(o.province as ProvinceCode)) return { ok: false, error: "Unsupported province." };
@@ -31,9 +31,11 @@ export function parseQuoteBody(json: unknown): { ok: true; value: { customer: Qu
   const c = (o.customer && typeof o.customer === "object" ? o.customer : {}) as Record<string, unknown>;
   const sel = (o.selections && typeof o.selections === "object" ? o.selections : {}) as Record<string, unknown>;
   const bill = typeof o.currentMonthlyBillCents === "number" && Number.isInteger(o.currentMonthlyBillCents) && o.currentMonthlyBillCents >= 0 && o.currentMonthlyBillCents < 10_000_000 ? o.currentMonthlyBillCents : null;
+  const leadId = typeof o.leadId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o.leadId) ? o.leadId.toLowerCase() : null;
   return {
     ok: true,
     value: {
+      leadId,
       customer: {
         businessName: str(c.businessName, 120),
         contactName: str(c.contactName, 120),

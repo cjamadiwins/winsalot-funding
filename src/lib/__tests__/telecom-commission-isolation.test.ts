@@ -7,7 +7,7 @@ import { join } from "node:path";
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 
-const ADMIN_ONLY = ["src/app/telecom/commissions/page.tsx", "src/app/telecom/settings/page.tsx"];
+const ADMIN_ONLY = ["src/app/telecom/commissions/page.tsx", "src/app/telecom/settings/page.tsx", "src/app/telecom/promotions/page.tsx"];
 // The server-actions file legitimately wires commission operations; each one is checked below.
 const ACTIONS = "src/app/telecom/actions.ts";
 
@@ -32,12 +32,12 @@ describe("partner commission isolation", () => {
   });
   it("every commission / approval / settings server action authorises as admin", () => {
     const src = readFileSync(ACTIONS, "utf8");
-    for (const fn of ["approveReferralAction", "rejectReferralAction", "forwardReferralAction", "recordMilestoneAction", "savePartnerEmailsAction", "recordPartnerPaymentAction", "saveCommissionSettingsAction", "cancelCommissionSaleAction"]) {
+    for (const fn of ["approveReferralAction", "rejectReferralAction", "forwardReferralAction", "recordMilestoneAction", "savePartnerEmailsAction", "recordPartnerPaymentAction", "saveCommissionSettingsAction", "cancelCommissionSaleAction", "savePromotionAction", "setCampaignLinkAction"]) {
       const body = src.slice(src.indexOf(`export async function ${fn}`)).split("\nexport async function ")[0].split("\nexport async function")[0];
       expect(body, fn).toMatch(/await actor\(true\)/);
     }
     // the only actions open to agents are quote save/email and referral submission
-    for (const fn of ["saveQuoteAction", "submitReferralAction"]) expect(src.slice(src.indexOf(`export async function ${fn}`)), fn).toMatch(/await actor\(false\)/);
+    for (const fn of ["saveQuoteAction", "submitReferralAction", "recordQuoteResponseAction", "recordFollowUpAction"]) expect(src.slice(src.indexOf(`export async function ${fn}`)), fn).toMatch(/await actor\(false\)/);
   });
   it("the corporate partner module is independent of payroll and agent incentives", () => {
     const src = readFileSync("src/lib/telecom/partner-commission.ts", "utf8");

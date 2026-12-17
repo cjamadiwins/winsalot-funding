@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { MOCK_CATALOGUE } from "../telecom/catalogue";
 import { DEFAULT_PARTNER_SETTINGS, type PartnerSettings } from "../telecom/partner";
 import { BELL_DEFAULT_CONFIG } from "../telecom/partner-commission";
-import { buildQuoteDocument, type QuoteDocument } from "../telecom/quote-document";
+import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, type QuoteDocument } from "../telecom/quote-document";
+import { applicablePromotions, DEFAULT_PROMOTIONS, promotionNotice, validatePromotion, type Promotion } from "../telecom/promotions";
+import { recordFollowUp, recordQuoteResponse } from "../telecom/workflow";
+import { buildQuote } from "../telecom/quote-engine";
+import { TELECOM_BRAND_LINES } from "../telecom/config";
 import { submissionDedupeKeys } from "../telecom/submission";
 import {
   approveReferral, cancelCommissionSale, emailQuote, forwardApprovedReferral, recordMilestone, recordPartnerPayment,
@@ -39,13 +43,15 @@ class MemRepo implements TelecomRepo {
   cancelled: unknown[] = [];
   n = 0;
   failKeyInsert = false;
-  addQuote(createdBy: string, doc = makeDoc(), id = `q${++this.n}`): QuoteRow {
-    const q: QuoteRow = { id, ref: doc.ref, document: doc, status: "draft", createdBy, sentAt: null, emailId: null };
+  addQuote(createdBy: string, doc = makeDoc(), id = `q${++this.n}`, status: QuoteRow["status"] = "accepted"): QuoteRow {
+    const q: QuoteRow = { id, ref: doc.ref, document: doc, status, createdBy, sentAt: status === "draft" ? null : "2026-12-10T10:00:00.000Z", emailId: null, followUpsDone: 0, leadId: null };
     this.quotes.set(id, q);
     return q;
   }
   async getQuote(id: string) { return this.quotes.get(id) ?? null; }
   async markQuoteSent(id: string, p: { sentAt: string; emailId: string }) { Object.assign(this.quotes.get(id)!, { status: "sent", sentAt: p.sentAt, emailId: p.emailId }); }
+  async recordQuoteOutcome(id: string, p: { status: "accepted" | "declined" }) { this.quotes.get(id)!.status = p.status; }
+  async recordQuoteFollowUp(id: string, p: { followUpsDone: number }) { this.quotes.get(id)!.followUpsDone = p.followUpsDone; }
   async getReferral(id: string) { return this.referrals.get(id) ?? null; }
   async listReferrals() { return [...this.referrals.values()]; }
   async findKeyOwners(keys: string[]) {
@@ -73,6 +79,7 @@ class MemRepo implements TelecomRepo {
 }
 
 const render = async () => Buffer.from("%PDF-test");
+const consent = { checkRecipient: async () => null, unsubscribeUrl: async (e: string) => `https://example.test/unsubscribe/tok-${e.length}`, siteUrl: "https://example.test" };
 
 async function submitted(repo: MemRepo, provider: "bell" | "rogers" = "bell", who = agent) {
   const q = repo.addQuote(who.id);
@@ -83,30 +90,30 @@ async function submitted(repo: MemRepo, provider: "bell" | "rogers" = "bell", wh
 
 describe("emailQuote", () => {
   it("emails a real quote once, with PDF, request key, status and follow-up scheduled", async () => {
-    const repo = new MemRepo(); const q = repo.addQuote(agent.id);
+    const repo = new MemRepo(); const q = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "draft");
     const sent: { to: string; requestKey: string; filename: string }[] = [];
-    const res = await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, send: async (m) => { sent.push(m); return { emailId: "em1" }; } });
+    const res = await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, ...consent, send: async (m) => { sent.push(m); return { emailId: "em1" }; } });
     expect(res).toEqual({ ok: true, emailId: "em1" });
     expect(sent).toEqual([expect.objectContaining({ to: "pat@test-bakery.invalid", requestKey: `telecom-quote-${q.id}` })]);
     expect(repo.quotes.get(q.id)).toMatchObject({ status: "sent", emailId: "em1" });
     expect(repo.audits.at(-1)).toMatchObject({ action: "emailed", entityType: "quote" });
     // second attempt (double click / second tab) is refused without sending
-    const again = await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, send: async () => { throw new Error("must not send"); } });
+    const again = await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, ...consent, send: async () => { throw new Error("must not send"); } });
     expect(again.ok).toBe(false);
   });
   it("never emails a preview quote, an incomplete customer, or someone else's quote", async () => {
     const repo = new MemRepo();
     const send = async () => { throw new Error("must not send"); };
-    const preview = repo.addQuote(agent.id, makeDoc({ isPreview: true, previewReason: "Taxes unconfirmed" }));
-    expect((await emailQuote({ repo, actor: agent, quoteId: preview.id, now: NOW, render, send })).ok).toBe(false);
-    const noEmail = repo.addQuote(agent.id, makeDoc({ customer: { ...makeDoc().customer, email: "" } }));
-    expect((await emailQuote({ repo, actor: agent, quoteId: noEmail.id, now: NOW, render, send })).ok).toBe(false);
-    const mine = repo.addQuote(agent.id);
-    expect((await emailQuote({ repo, actor: otherAgent, quoteId: mine.id, now: NOW, render, send })).ok).toBe(false);
+    const preview = repo.addQuote(agent.id, makeDoc({ isPreview: true, previewReason: "Taxes unconfirmed" }), `q${++repo.n}`, "draft");
+    expect((await emailQuote({ repo, actor: agent, quoteId: preview.id, now: NOW, render, ...consent, send })).ok).toBe(false);
+    const noEmail = repo.addQuote(agent.id, makeDoc({ customer: { ...makeDoc().customer, email: "" } }), `q${++repo.n}`, "draft");
+    expect((await emailQuote({ repo, actor: agent, quoteId: noEmail.id, now: NOW, render, ...consent, send })).ok).toBe(false);
+    const mine = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "draft");
+    expect((await emailQuote({ repo, actor: otherAgent, quoteId: mine.id, now: NOW, render, ...consent, send })).ok).toBe(false);
   });
   it("a provider/email failure leaves the quote as a draft", async () => {
-    const repo = new MemRepo(); const q = repo.addQuote(agent.id);
-    const res = await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, send: async () => ({ emailId: "", error: "boom" }) });
+    const repo = new MemRepo(); const q = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "draft");
+    const res = await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, ...consent, send: async () => ({ emailId: "", error: "boom" }) });
     expect(res.ok).toBe(false);
     expect(repo.quotes.get(q.id)!.status).toBe("draft");
   });
@@ -262,5 +269,154 @@ describe("admin-only settings and commission actions", () => {
     const repo = new MemRepo(); const { id } = await submitted(repo);
     await approveReferral({ repo, actor: admin, referralId: id, now: NOW });
     expect(JSON.stringify(repo.audits.filter((a) => a.entityType === "referral"))).not.toMatch(/commission|cents/i);
+  });
+});
+
+
+// ------------------------------------------------ quote enhancements (test records only)
+const ROGERS_PROMO: Promotion = { ...DEFAULT_PROMOTIONS[0], eligibilityConfirmed: true, eligibility: "Test eligibility text." };
+const docWithPromos = (promotions: Promotion[], over: { province?: "ON" | "QC"; mode?: "bell" | "rogers" | "compare"; asOf?: string } = {}) =>
+  buildQuoteDocument({
+    ref: "WQ-2026-000002", issuedOn: "2026-12-17", validityDays: 30,
+    customer: { businessName: "Test Bakery Ltd.", contactName: "Pat Tester", email: "pat@test-bakery.invalid", phone: "", serviceAddress: "1 Test St", city: "Toronto" },
+    input: { province: over.province ?? "ON", mode: over.mode ?? "compare", asOf: over.asOf ?? "2026-12-17", selections: { bell: { internetId: "bell-on-100" }, rogers: { internetId: "rogers-1500-fttb" } }, currentMonthlyBillCents: null },
+    catalogue: MOCK_CATALOGUE, promotions,
+  });
+
+describe("Rogers CA$600 promotion", () => {
+  it("is a Rogers-only bill credit and never reaches a Bell quote", () => {
+    const doc = docWithPromos([ROGERS_PROMO]);
+    expect(doc.providers.find((p) => p.provider === "bell")!.promotions).toEqual([]);
+    const rogers = doc.providers.find((p) => p.provider === "rogers")!.promotions!;
+    expect(rogers).toHaveLength(1);
+    expect(rogers[0].headline).toBe("CA$600.00 bill credit from Rogers");
+    expect(applicablePromotions([{ ...ROGERS_PROMO, provider: "bell" }], { provider: "rogers", province: "ON", asOf: "2026-12-17" })).toEqual([]);
+  });
+  it("never changes any total, tax or saving", () => {
+    const withPromo = docWithPromos([ROGERS_PROMO]);
+    const without = docWithPromos([]);
+    for (const [a, b] of withPromo.providers.map((p, i) => [p, without.providers[i]] as const)) {
+      expect(a.monthlyTotal).toBe(b.monthlyTotal);
+      expect(a.subtotal).toBe(b.subtotal);
+      expect(a.taxes).toEqual(b.taxes);
+      expect(a.discounts).toEqual(b.discounts);
+    }
+    expect(JSON.stringify(buildQuote({ province: "ON", mode: "rogers", asOf: "2026-12-17", selections: { rogers: { internetId: "rogers-1500-fttb" } } }, MOCK_CATALOGUE))).not.toContain("600");
+  });
+  it("is described as a bill credit - not cash back or a monthly discount", () => {
+    const n = promotionNotice(ROGERS_PROMO);
+    expect(n.detail).toMatch(/bill credit/);
+    expect(n.detail).toMatch(/not cash back and not a monthly discount/);
+    expect(promotionNotice(DEFAULT_PROMOTIONS[0]).detail).toMatch(/not yet confirmed/);
+    expect(promotionNotice(DEFAULT_PROMOTIONS[0]).confirmed).toBe(false);
+  });
+  it("honours province, plan, start/expiry and the active switch", () => {
+    const a = (p: Partial<Promotion>, args: Partial<{ province: "ON" | "QC"; internetId: string | null; asOf: string }> = {}) =>
+      applicablePromotions([{ ...ROGERS_PROMO, ...p }], { provider: "rogers", province: args.province ?? "ON", internetId: "internetId" in args ? args.internetId : "rogers-1500-fttb", asOf: args.asOf ?? "2026-12-17" }).length;
+    expect(a({})).toBe(1);
+    expect(a({}, { province: "QC" })).toBe(0); // default is Ontario only
+    expect(a({ provinces: [] }, { province: "QC" })).toBe(1); // admin opened every province
+    expect(a({ planIds: ["rogers-1500-fttb"] })).toBe(1);
+    expect(a({ planIds: ["rogers-1500-nonfttb"] })).toBe(0);
+    expect(a({ planIds: ["rogers-1500-fttb"] }, { internetId: null })).toBe(0);
+    expect(a({ expiresOn: "2026-12-16" })).toBe(0);
+    expect(a({ expiresOn: "2026-12-17" })).toBe(1); // inclusive
+    expect(a({ startsOn: "2026-12-18" })).toBe(0);
+    expect(a({ active: false })).toBe(0);
+  });
+  it("validates admin edits", () => {
+    expect(validatePromotion(ROGERS_PROMO)).toEqual([]);
+    expect(validatePromotion({ ...ROGERS_PROMO, amountCents: 0 })).not.toEqual([]);
+    expect(validatePromotion({ ...ROGERS_PROMO, startsOn: "2027-01-02", expiresOn: "2027-01-01" })).not.toEqual([]);
+    expect(validatePromotion({ ...ROGERS_PROMO, eligibility: " " })).not.toEqual([]);
+  });
+});
+
+describe("branding and customer email", () => {
+  it("carries the three brand lines, the dealer notice and the promotion in text and HTML", () => {
+    const doc = docWithPromos([ROGERS_PROMO]);
+    expect(doc.brandLines).toEqual([...TELECOM_BRAND_LINES]);
+    const text = buildQuoteEmailText(doc, "Test Agent", { unsubscribeUrl: "https://example.test/unsubscribe/abc" }).body;
+    const html = buildQuoteEmailHtml(doc, "Test Agent", { siteUrl: "https://example.test/", unsubscribeUrl: "https://example.test/unsubscribe/abc" });
+    for (const body of [text, html]) {
+      expect(body).toContain("On behalf of Sarsh Solutions");
+      expect(body).toContain("Bell and Rogers Sales Partner");
+      expect(body).toContain("not presented as a directly authorized Bell or Rogers dealer");
+      expect(body).toContain("CA$600.00 bill credit from Rogers");
+      expect(body).toContain("/unsubscribe/abc");
+    }
+    expect(html).toContain("https://example.test/telecom-logos/bell-logo.jpg");
+    expect(html).toContain("https://example.test/telecom-logos/rogers-logo.jpg");
+    expect(text).not.toMatch(/commission/i);
+  });
+  it("escapes customer-controlled text in the HTML", () => {
+    const doc = docWithPromos([]);
+    doc.customer.contactName = "<script>alert(1)</script>";
+    expect(buildQuoteEmailHtml(doc, "A", { siteUrl: "https://example.test" })).not.toContain("<script>");
+  });
+  it("a Bell-only quote email mentions no Rogers promotion", () => {
+    const doc = docWithPromos([ROGERS_PROMO], { mode: "bell" });
+    expect(buildQuoteEmailText(doc, "A").body).not.toContain("600");
+  });
+});
+
+describe("consent before emailing a quote", () => {
+  it("blocks a suppressed / DNC address, sends nothing and audits it", async () => {
+    const repo = new MemRepo(); const q = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "draft");
+    const res = await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, ...consent, checkRecipient: async () => "This address has unsubscribed.", send: async () => { throw new Error("must not send"); } });
+    expect(res).toEqual({ ok: false, error: "This address has unsubscribed." });
+    expect(repo.quotes.get(q.id)!.status).toBe("draft");
+    expect(repo.audits.at(-1)).toMatchObject({ action: "email_blocked_consent" });
+  });
+  it("sends the HTML + text with an unsubscribe link", async () => {
+    const repo = new MemRepo(); const q = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "draft");
+    let got: { html: string; body: string } | null = null;
+    await emailQuote({ repo, actor: agent, quoteId: q.id, now: NOW, render, ...consent, send: async (m) => { got = m; return { emailId: "em1" }; } });
+    expect(got!.html).toContain("/unsubscribe/tok-");
+    expect(got!.body).toContain("/unsubscribe/tok-");
+  });
+});
+
+describe("quote responses, follow-ups and conversion", () => {
+  it("records accepted/declined only on a sent quote, by its owner or an admin", async () => {
+    const repo = new MemRepo();
+    const draft = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "draft");
+    expect((await recordQuoteResponse({ repo, actor: agent, quoteId: draft.id, response: "accepted", now: NOW })).ok).toBe(false);
+    const sent = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "sent");
+    expect((await recordQuoteResponse({ repo, actor: otherAgent, quoteId: sent.id, response: "accepted", now: NOW })).ok).toBe(false);
+    expect((await recordQuoteResponse({ repo, actor: agent, quoteId: sent.id, response: "accepted", now: NOW })).ok).toBe(true);
+    expect(repo.quotes.get(sent.id)!.status).toBe("accepted");
+    expect((await recordQuoteResponse({ repo, actor: admin, quoteId: sent.id, response: "declined", now: NOW })).ok).toBe(false); // already final
+  });
+  it("logs follow-ups on the 2/5/10-day cadence and stops after the last", async () => {
+    const repo = new MemRepo(); const q = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "sent");
+    const r1 = await recordFollowUp({ repo, actor: agent, quoteId: q.id, now: NOW });
+    expect(r1).toEqual({ ok: true, next: "2026-12-15" }); // sent 12-10: next follow-up is day 5
+    expect(await recordFollowUp({ repo, actor: agent, quoteId: q.id, now: NOW })).toEqual({ ok: true, next: "2026-12-20" });
+    expect(await recordFollowUp({ repo, actor: agent, quoteId: q.id, now: NOW })).toEqual({ ok: true, next: null });
+    expect((await recordFollowUp({ repo, actor: otherAgent, quoteId: q.id, now: NOW })).ok).toBe(false);
+  });
+  it("a referral needs an accepted quotation", async () => {
+    const repo = new MemRepo();
+    const sentOnly = repo.addQuote(agent.id, makeDoc(), `q${++repo.n}`, "sent");
+    const r = await submitReferral({ repo, actor: agent, quoteId: sentOnly.id, provider: "bell", now: NOW, consentGiven: true, phone: "" });
+    expect(r.ok).toBe(false);
+    await recordQuoteResponse({ repo, actor: agent, quoteId: sentOnly.id, response: "accepted", now: NOW });
+    const ok = await submitReferral({ repo, actor: agent, quoteId: sentOnly.id, provider: "bell", now: NOW, consentGiven: true, phone: "" });
+    expect(ok.ok).toBe(true);
+    expect(repo.referrals.get((ok as { id: string }).id)!.status).toBe("pending_approval"); // still needs admin approval - nothing is emailed
+  });
+});
+
+describe("quote request lead link", () => {
+  it("accepts only a well-formed lead id", async () => {
+    const { parseQuoteBody } = await import("../telecom/quote-request");
+    const base = { province: "ON", mode: "bell", customer: {}, selections: {} };
+    const ok = parseQuoteBody({ ...base, leadId: "11111111-1111-4111-8111-111111111111" });
+    expect(ok.ok && ok.value.leadId).toBe("11111111-1111-4111-8111-111111111111");
+    for (const bad of ["x", "1; drop table", 5, null]) {
+      const r = parseQuoteBody({ ...base, leadId: bad });
+      expect(r.ok && r.value.leadId).toBeNull();
+    }
   });
 });

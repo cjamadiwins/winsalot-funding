@@ -3,7 +3,7 @@ import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from "@
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS } from "./config";
+import { TELECOM_BRAND_LINES, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS } from "./config";
 import type { QuoteDocument, QuoteDocProvider } from "./quote-document";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
@@ -28,6 +28,8 @@ const s = StyleSheet.create({
   provLogo: { height: 26, marginRight: 8 },
   row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   total: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderTopWidth: 1, borderTopColor: "#cbd5e1", marginTop: 3, fontWeight: 700 },
+  promo: { borderWidth: 1, padding: 6, marginTop: 6 },
+  brandSub: { fontSize: 8, color: "#475569", marginTop: 1 },
   small: { fontSize: 8, color: "#475569", lineHeight: 1.4, marginTop: 3 },
   footer: { position: "absolute", bottom: 22, left: 40, right: 40, textAlign: "center", fontSize: 7, color: "#94a3b8", borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 5 },
 });
@@ -75,6 +77,12 @@ function Provider({ p }: { p: QuoteDocProvider }) {
       <View style={s.total}><Text>Monthly total (incl. tax)</Text><Text>{p.monthlyTotal}</Text></View>
       <Text style={s.small}>{p.term}</Text>
       {p.credits.map((c) => <Text key={c.text} style={s.small}>{c.text}</Text>)}
+      {(p.promotions ?? []).map((n) => (
+        <View key={n.id} style={[s.promo, { borderColor: p.accent, backgroundColor: "#ffffff" }]}>
+          <Text style={{ fontSize: 10, fontWeight: 700, color: p.accent }}>{n.headline}</Text>
+          <Text style={s.small}>{n.detail}</Text>
+        </View>
+      ))}
       {p.savingsText ? <Text style={s.small}>{p.savingsText}</Text> : null}
       {p.notes.map((n) => <Text key={n} style={s.small}>Note: {n}</Text>)}
     </View>
@@ -90,7 +98,10 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
           <View style={s.brandRow}>
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
             <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
-            <Text style={s.brand}>Winsalot Corp.</Text>
+            <View>
+              <Text style={s.brand}>{(doc.brandLines ?? [...TELECOM_BRAND_LINES])[0]}</Text>
+              {(doc.brandLines ?? [...TELECOM_BRAND_LINES]).slice(1).map((l) => <Text key={l} style={s.brandSub}>{l}</Text>)}
+            </View>
           </View>
           <View>
             <Text style={s.title}>Business Quotation</Text>

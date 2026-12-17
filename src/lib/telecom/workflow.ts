@@ -16,7 +16,7 @@ import { TELECOM_PROVIDERS } from "./config";
 import { nextFollowUpDate } from "./follow-up";
 import { forwardReferral, resolvePartnerRecipient, validatePartnerEmail, type OutgoingEmail, type PartnerSettings } from "./partner";
 import { validateConfig, type PartnerCommissionConfig } from "./partner-commission";
-import { buildQuoteEmailText, canEmailQuote, type QuoteDocument } from "./quote-document";
+import { buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteDocument } from "./quote-document";
 import type { QuoteStatus } from "./quote-engine";
 import {
   canRecordMilestone, submissionDedupeKeys, validateSubmission,
@@ -28,6 +28,7 @@ export type Actor = { id: string; name: string; level: "admin" | "agent" };
 export type QuoteRow = {
   id: string; ref: string; document: QuoteDocument; status: QuoteStatus; createdBy: string;
   sentAt: string | null; emailId: string | null;
+  followUpsDone: number; leadId: string | null;
 };
 
 export type ReferralRow = {
@@ -42,6 +43,8 @@ export type AuditEntry = { actorId: string; actorName: string; entityType: strin
 export interface TelecomRepo {
   getQuote(id: string): Promise<QuoteRow | null>;
   markQuoteSent(id: string, patch: { sentAt: string; emailId: string; validUntil: string | null; nextFollowUpOn: string | null }): Promise<void>;
+  recordQuoteOutcome(id: string, patch: { status: "accepted" | "declined"; at: string }): Promise<void>;
+  recordQuoteFollowUp(id: string, patch: { followUpsDone: number; nextFollowUpOn: string | null; at: string }): Promise<void>;
   getReferral(id: string): Promise<ReferralRow | null>;
   listReferrals(): Promise<ReferralRow[]>;
   findKeyOwners(keys: string[]): Promise<{ key: string; referralRef: string }[]>;
@@ -78,17 +81,32 @@ export async function emailQuote(args: {
   repo: TelecomRepo; actor: Actor; quoteId: string; now: string;
   validityDays?: number | null;
   render: (doc: QuoteDocument) => Promise<Buffer>;
-  send: (m: { to: string; toName: string; subject: string; body: string; filename: string; pdf: Buffer; requestKey: string }) => Promise<{ emailId: string; error?: string; duplicate?: boolean }>;
+  // Existing consent controls (DNC list, email unsubscribe list). Returns a
+  // reason string to BLOCK the send, or null when the address may be emailed.
+  // Required: a caller can never skip the consent check.
+  checkRecipient: (email: string) => Promise<string | null>;
+  // Per-send unsubscribe link and the public site URL for logos in the HTML.
+  unsubscribeUrl: (email: string) => Promise<string | undefined>;
+  siteUrl: string;
+  send: (m: { to: string; toName: string; subject: string; body: string; html: string; filename: string; pdf: Buffer; requestKey: string }) => Promise<{ emailId: string; error?: string; duplicate?: boolean }>;
 }): Promise<Result<{ emailId: string }>> {
   const q = await args.repo.getQuote(args.quoteId);
   if (!q || !canTouchQuote(args.actor, q)) return fail("Quotation not found.");
   if (q.status !== "draft" || q.sentAt) return fail("This quotation has already been sent.");
   const gate = canEmailQuote(q.document);
   if (!gate.ok) return fail(gate.reasons[0] ?? "This quotation cannot be emailed.");
-  const { subject, body } = buildQuoteEmailText(q.document, args.actor.name);
+  const to = q.document.customer.email.trim();
+  const blocked = await args.checkRecipient(to);
+  if (blocked) {
+    await args.repo.audit({ actorId: args.actor.id, actorName: args.actor.name, entityType: "quote", entityId: q.id, action: "email_blocked_consent", detail: { ref: q.ref } });
+    return fail(blocked);
+  }
+  const unsubscribeUrl = await args.unsubscribeUrl(to);
+  const { subject, body } = buildQuoteEmailText(q.document, args.actor.name, { unsubscribeUrl });
+  const html = buildQuoteEmailHtml(q.document, args.actor.name, { siteUrl: args.siteUrl, unsubscribeUrl });
   const pdf = await args.render(q.document);
   const res = await args.send({
-    to: q.document.customer.email.trim(), toName: q.document.customer.contactName, subject, body,
+    to, toName: q.document.customer.contactName, subject, body, html,
     filename: `winsalot-quotation-${q.ref}.pdf`, pdf, requestKey: `telecom-quote-${q.id}`,
   });
   if (res.duplicate) return fail("This quotation was already emailed. It has not been sent again.");
@@ -102,6 +120,31 @@ export async function emailQuote(args: {
   return { ok: true, emailId: res.emailId };
 }
 
+// The customer answered: they want to proceed (accepted) or not (declined).
+// Allowed only on a quote that was actually sent. The owner or an admin records it.
+export async function recordQuoteResponse(args: {
+  repo: TelecomRepo; actor: Actor; quoteId: string; response: "accepted" | "declined"; now: string;
+}): Promise<Result> {
+  const q = await args.repo.getQuote(args.quoteId);
+  if (!q || !canTouchQuote(args.actor, q)) return fail("Quotation not found.");
+  if (!["sent", "delivered", "opened"].includes(q.status)) return fail(q.status === "draft" ? "Send the quotation to the customer before recording a response." : "A response has already been recorded for this quotation.");
+  await args.repo.recordQuoteOutcome(q.id, { status: args.response, at: args.now });
+  await args.repo.audit({ actorId: args.actor.id, actorName: args.actor.name, entityType: "quote", entityId: q.id, action: `customer_${args.response}`, detail: { ref: q.ref } });
+  return { ok: true };
+}
+
+// Logs a follow-up contact and schedules the next one (or none when the cadence is finished).
+export async function recordFollowUp(args: { repo: TelecomRepo; actor: Actor; quoteId: string; now: string }): Promise<Result<{ next: string | null }>> {
+  const q = await args.repo.getQuote(args.quoteId);
+  if (!q || !canTouchQuote(args.actor, q)) return fail("Quotation not found.");
+  if (!["sent", "delivered", "opened"].includes(q.status) || !q.sentAt) return fail("Only an open, sent quotation can be followed up.");
+  const done = q.followUpsDone + 1;
+  const next = nextFollowUpDate({ status: q.status, sentOn: q.sentAt.slice(0, 10), followUpsDone: done });
+  await args.repo.recordQuoteFollowUp(q.id, { followUpsDone: done, nextFollowUpOn: next, at: args.now });
+  await args.repo.audit({ actorId: args.actor.id, actorName: args.actor.name, entityType: "quote", entityId: q.id, action: "follow_up_logged", detail: { ref: q.ref, done } });
+  return { ok: true, next };
+}
+
 // ------------------------------------------------------------- referrals
 // Agent or admin submits a referral FOR APPROVAL. Nothing is emailed.
 export async function submitReferral(args: {
@@ -112,6 +155,8 @@ export async function submitReferral(args: {
   if (!q || !canTouchQuote(args.actor, q)) return fail("Quotation not found.");
   const doc = q.document;
   if (doc.isPreview) return fail("A preview quotation cannot be referred to the partner. Issue a real quotation first.");
+  // Conversion rule: only after the customer has confirmed they want to proceed.
+  if (q.status !== "accepted") return fail("Record that the customer wants to proceed (quotation accepted) before submitting a referral.");
   if (!doc.providers.some((p) => p.provider === args.provider)) return fail(`This quotation does not include ${providerName(args.provider)} services.`);
   const draft: SubmissionDraft = {
     provider: args.provider,

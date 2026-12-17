@@ -38,3 +38,18 @@ export async function requireTelecomAdmin(): Promise<TelecomAccess> {
   if (access.level !== "admin") notFound();
   return access;
 }
+
+// Non-redirecting, non-404 check for UI that merely decides whether to SHOW a
+// telecom entry point inside an existing CRM page (e.g. the lead page). Returns
+// null whenever telecom is off or the caller has no telecom access.
+export async function getTelecomAccessIfAny(): Promise<TelecomAccess | null> {
+  if (!isTelecomEnabled()) return null;
+  try {
+    const user = await requireLeadgenUser();
+    if (user.role === "admin") return { user, level: "admin" };
+    if (user.role === "agent" && (await getTelecomAgentAccess(user.id))) return { user, level: "agent" };
+  } catch {
+    return null;
+  }
+  return null;
+}

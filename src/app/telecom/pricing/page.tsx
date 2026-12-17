@@ -1,6 +1,10 @@
 import ProviderLogo from "@/components/telecom/ProviderLogo";
 import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { formatCents, isProvinceOnStandby, MOCK_CATALOGUE, type CatalogueItem } from "@/lib/telecom/catalogue";
+import PromotionBanner from "@/components/telecom/PromotionBanner";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { requireTelecomUser } from "@/lib/telecom-auth";
+import { loadPromotions } from "@/lib/telecom/promotions-store";
 import { parseProviderFilter, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 
 function Unconfirmed({ children }: { children: React.ReactNode }) {
@@ -30,6 +34,9 @@ function spec(i: CatalogueItem) {
 // arrive once the telecom tables are approved and migrated.
 export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string }> }) {
   const filter = parseProviderFilter((await searchParams).provider);
+  await requireTelecomUser();
+  const promotions = await loadPromotions(getSupabaseAdmin());
+  const today = new Date().toISOString().slice(0, 10);
   const providers = (["bell", "rogers"] as const).filter((p) => filter === "all" || filter === p);
   return (
     <>
@@ -45,6 +52,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
               <ProviderLogo provider={p} showName />
             </div>
+            <div className="px-4 pt-3"><PromotionBanner provider={p} promotions={promotions} asOf={today} /></div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-xs uppercase text-slate-500">

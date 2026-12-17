@@ -25,6 +25,7 @@ function mapQuote(r: Row): QuoteRow {
   return {
     id: r.id as string, ref: r.ref as string, document: r.document as QuoteDocument, status: r.status as QuoteStatus,
     createdBy: r.created_by as string, sentAt: str(r.sent_at), emailId: str(r.email_id),
+    followUpsDone: (r.follow_ups_done as number) ?? 0, leadId: str(r.lead_id),
   };
 }
 
@@ -64,6 +65,14 @@ export function createSupabaseTelecomRepo(db: SupabaseClient): TelecomRepo {
         status: "sent", sent_at: p.sentAt, email_id: p.emailId, valid_until: p.validUntil, next_follow_up_on: p.nextFollowUpOn, updated_at: p.sentAt,
       }).eq("id", id).eq("status", "draft");
       check(error, "quote update");
+    },
+    async recordQuoteOutcome(id, p) {
+      const { error } = await db.from("telecom_quotes").update({ status: p.status, next_follow_up_on: null, updated_at: p.at }).eq("id", id).in("status", ["sent", "delivered", "opened"]);
+      check(error, "quote response");
+    },
+    async recordQuoteFollowUp(id, p) {
+      const { error } = await db.from("telecom_quotes").update({ follow_ups_done: p.followUpsDone, next_follow_up_on: p.nextFollowUpOn, updated_at: p.at }).eq("id", id);
+      check(error, "quote follow-up");
     },
     async getReferral(id) {
       const { data, error } = await db.from("telecom_referrals").select("*").eq("id", id).maybeSingle();
@@ -173,12 +182,12 @@ export function createSupabaseTelecomRepo(db: SupabaseClient): TelecomRepo {
 // Creates the quote row (ref comes from the database sequence), then freezes
 // the final document - including that ref - into it.
 export async function createQuoteRecord(db: SupabaseClient, a: {
-  province: string; mode: string; customerEmail: string; createdBy: string;
+  province: string; mode: string; customerEmail: string; createdBy: string; leadId?: string | null;
   buildDocument: (ref: string) => QuoteDocument;
 }): Promise<{ id: string; ref: string; document: QuoteDocument }> {
   const placeholder = a.buildDocument("PENDING");
   const { data, error } = await db.from("telecom_quotes").insert({
-    province: a.province, mode: a.mode, customer_email: a.customerEmail, document: placeholder, status: "draft", created_by: a.createdBy,
+    province: a.province, mode: a.mode, customer_email: a.customerEmail, document: placeholder, status: "draft", created_by: a.createdBy, lead_id: a.leadId ?? null,
   }).select("id, ref").single();
   check(error, "quote insert");
   const ref = data!.ref as string;

@@ -1,43 +1,101 @@
-import QuoteBuilder from "@/components/telecom/QuoteBuilder";
-import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
+import Notice from "@/components/telecom/Notice";
 import ProviderLogo from "@/components/telecom/ProviderLogo";
+import QuoteBuilder, { type QuoteLeadPrefill } from "@/components/telecom/QuoteBuilder";
+import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { requireTelecomUser } from "@/lib/telecom-auth";
+import type { ProvinceCode } from "@/lib/telecom/catalogue";
 import { parseProviderFilter } from "@/lib/telecom/config";
+import { loadPromotions } from "@/lib/telecom/promotions-store";
 import { syncQuoteEmailStatuses } from "@/lib/telecom/store";
+import { recordFollowUpAction, recordQuoteResponseAction, submitReferralAction } from "../actions";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string }> }) {
-  const filter = parseProviderFilter((await searchParams).provider);
+const STATUS_STYLE: Record<string, string> = {
+  draft: "bg-slate-100 text-slate-700", sent: "bg-blue-50 text-blue-800", delivered: "bg-blue-100 text-blue-900", opened: "bg-indigo-100 text-indigo-900",
+  accepted: "bg-green-100 text-green-800", declined: "bg-red-50 text-red-800", expired: "bg-amber-50 text-amber-900",
+};
+const OPEN = ["sent", "delivered", "opened"];
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string; lead?: string; ok?: string; error?: string }> }) {
+  const sp = await searchParams;
+  const filter = parseProviderFilter(sp.provider);
   await requireTelecomUser();
   // Bring sent/delivered/opened up to date from the existing email log, then
   // list through the session client so an agent only sees their own quotes.
   await syncQuoteEmailStatuses(getSupabaseAdmin()).catch(() => undefined);
   const db = await createSupabaseServerClient();
-  const { data: quotes } = await db.from("telecom_quotes").select("id, ref, mode, province, status, sent_at, next_follow_up_on, document, created_at").order("created_at", { ascending: false }).limit(50);
-  const rows = (quotes ?? []).filter((q) => filter === "all" || q.mode === filter || q.mode === "compare");
+  const promotions = await loadPromotions(getSupabaseAdmin());
+
+  // "Prepare & Send Quote" from a lead: prefill from the lead the user can see (their own RLS view).
+  let lead: QuoteLeadPrefill | null = null;
+  const leadId = sp.lead && /^[0-9a-f-]{36}$/i.test(sp.lead) ? sp.lead : null;
+  if (leadId) {
+    const { data } = await db.from("leadgen_leads").select("id, business_name, contact_name, phone, email, street_address, city, province").eq("id", leadId).maybeSingle();
+    if (data) {
+      const prov = String(data.province ?? "").toUpperCase();
+      lead = {
+        id: data.id as string, province: ["ON", "AB", "BC", "QC"].includes(prov) ? (prov as ProvinceCode) : null,
+        customer: { businessName: (data.business_name as string) ?? "", contactName: (data.contact_name as string) ?? "", email: (data.email as string) ?? "", phone: (data.phone as string) ?? "", serviceAddress: (data.street_address as string) ?? "", city: (data.city as string) ?? "" },
+      };
+    }
+  }
+
+  let q = db.from("telecom_quotes").select("id, ref, mode, province, status, sent_at, next_follow_up_on, follow_ups_done, lead_id, document, created_at").order("created_at", { ascending: false }).limit(50);
+  if (lead) q = q.eq("lead_id", lead.id);
+  const { data: quotes } = await q;
+  const rows = (quotes ?? []).filter((r) => filter === "all" || r.mode === filter || r.mode === "compare");
   return (
     <>
       <PageHeader title="Customer Quotations" subtitle="Bell, Rogers or side-by-side comparison" />
+      <Notice ok={sp.ok} error={sp.error} />
       <FilterNote filter={filter} />
-      <QuoteBuilder initialMode={filter === "all" ? "compare" : filter} />
+      {lead && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Preparing a quotation for <b>{lead.customer.businessName}</b>. Customer details were filled in from the lead; the quotation will be saved to this lead&apos;s history.</p>}
+      <QuoteBuilder key={lead?.id ?? "new"} initialMode={filter === "all" ? "compare" : filter} promotions={promotions} lead={lead} />
       <section className="mt-8 overflow-x-auto rounded-xl border bg-white">
-        <h2 className="px-4 pt-3 text-sm font-semibold">Saved quotations</h2>
+        <h2 className="px-4 pt-3 text-sm font-semibold">{lead ? "Quotation history for this lead" : "Saved quotations"}</h2>
         <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500"><tr><th className="px-4 py-2">Ref</th><th className="px-4 py-2">For</th><th className="px-4 py-2">Customer</th><th className="px-4 py-2">Province</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Sent</th><th className="px-4 py-2">Next follow-up</th></tr></thead>
+          <thead className="text-xs uppercase text-slate-500"><tr><th className="px-4 py-2">Ref</th><th className="px-4 py-2">For</th><th className="px-4 py-2">Customer</th><th className="px-4 py-2">Province</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Sent</th><th className="px-4 py-2">Follow-ups</th><th className="px-4 py-2">Actions</th></tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">No saved quotations yet.</td></tr>}
-            {rows.map((q) => (
-              <tr key={q.id as string} className="border-t">
-                <td className="px-4 py-2 font-mono text-xs">{q.ref as string}</td>
-                <td className="px-4 py-2">{q.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={q.mode as "bell" | "rogers"} size="sm" />}</td>
-                <td className="px-4 py-2">{(q.document as { customer: { businessName: string } }).customer.businessName}</td>
-                <td className="px-4 py-2">{q.province as string}</td>
-                <td className="px-4 py-2 capitalize">{q.status as string}</td>
-                <td className="px-4 py-2 text-xs tabular-nums">{q.sent_at ? (q.sent_at as string).slice(0, 10) : "-"}</td>
-                <td className="px-4 py-2 text-xs tabular-nums">{(q.next_follow_up_on as string) ?? "-"}</td>
-              </tr>
-            ))}
+            {rows.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500">No saved quotations yet.</td></tr>}
+            {rows.map((r) => {
+              const id = r.id as string;
+              const status = r.status as string;
+              const providers = ((r.document as { providers: { provider: "bell" | "rogers"; providerName: string }[] }).providers ?? []);
+              return (
+                <tr key={id} className="border-t align-top">
+                  <td className="px-4 py-2 font-mono text-xs">{r.ref as string}</td>
+                  <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers"} size="sm" />}</td>
+                  <td className="px-4 py-2">{(r.document as { customer: { businessName: string } }).customer.businessName}</td>
+                  <td className="px-4 py-2">{r.province as string}</td>
+                  <td className="px-4 py-2"><span className={`rounded px-1.5 py-0.5 text-xs capitalize ${STATUS_STYLE[status] ?? ""}`}>{status}</span></td>
+                  <td className="px-4 py-2 text-xs tabular-nums">{r.sent_at ? (r.sent_at as string).slice(0, 10) : "-"}</td>
+                  <td className="px-4 py-2 text-xs tabular-nums">{r.follow_ups_done as number}{r.next_follow_up_on ? ` · next ${r.next_follow_up_on as string}` : ""}</td>
+                  <td className="px-4 py-2">
+                    {OPEN.includes(status) && (
+                      <div className="flex flex-wrap gap-1">
+                        <form action={recordFollowUpAction}><input type="hidden" name="id" value={id} /><button className="rounded border px-2 py-0.5 text-xs">Log follow-up</button></form>
+                        <form action={recordQuoteResponseAction}><input type="hidden" name="id" value={id} /><input type="hidden" name="response" value="accepted" /><button className="rounded border border-green-700 px-2 py-0.5 text-xs text-green-800">Customer wants to proceed</button></form>
+                        <form action={recordQuoteResponseAction}><input type="hidden" name="id" value={id} /><input type="hidden" name="response" value="declined" /><button className="rounded border px-2 py-0.5 text-xs">Declined</button></form>
+                      </div>
+                    )}
+                    {status === "accepted" && (
+                      <form action={submitReferralAction} className="space-y-1">
+                        <input type="hidden" name="quoteId" value={id} />
+                        <input type="hidden" name="returnTo" value="quotes" />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <select name="provider" aria-label="Provider to refer to" className="rounded border px-1 py-0.5 text-xs" defaultValue={providers[0]?.provider}>
+                            {providers.map((p) => <option key={p.provider} value={p.provider}>{p.providerName}</option>)}
+                          </select>
+                          <button className="rounded bg-slate-900 px-2 py-0.5 text-xs text-white">Refer for admin approval</button>
+                        </div>
+                        <label className="flex items-start gap-1 text-[11px] text-slate-600"><input type="checkbox" name="consent" className="mt-0.5" />The customer agreed to be contacted by the provider and to have their details shared.</label>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>

@@ -57,6 +57,11 @@ export const TELECOM_PARTNER_COMPANY = "Sarsh Solutions";
 export const TELECOM_NOT_DEALER_NOTICE =
   "Winsalot Corp. is not presented as a directly authorized Bell or Rogers dealer. Services are arranged through our partner and are subject to service availability, eligibility and final provider approval.";
 
+// Branding printed on every customer-facing quotation and email. This is
+// descriptive wording only; it is never combined with a claim that Winsalot
+// is an authorized dealer (TELECOM_NOT_DEALER_NOTICE stays on every artefact).
+export const TELECOM_BRAND_LINES = ["Winsalot Corp.", "On behalf of Sarsh Solutions", "Bell and Rogers Sales Partner"] as const;
+
 export type TelecomNavLink = { label: string; href: string };
 
 export const TELECOM_NAV_LINKS: TelecomNavLink[] = [
@@ -74,6 +79,7 @@ export const TELECOM_NAV_LINKS: TelecomNavLink[] = [
 // partner commission rates and earnings, which agents and clients never see.
 export const TELECOM_ADMIN_NAV_LINKS: TelecomNavLink[] = [
   { label: "Commission Dashboard", href: "/telecom/commissions" },
+  { label: "Promotions", href: "/telecom/promotions" },
   { label: "Partner Settings", href: "/telecom/settings" },
 ];
 

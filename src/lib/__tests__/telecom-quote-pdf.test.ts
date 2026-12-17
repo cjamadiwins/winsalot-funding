@@ -16,3 +16,23 @@ describe("quote PDF", () => {
     expect(pdf.length).toBeGreaterThan(2000);
   }, 30000);
 });
+
+describe("promotion + branding in the PDF", () => {
+  it("renders a Rogers quotation with the CA$600 bill credit and brand lines without error", async () => {
+    const { buildQuoteDocument } = await import("../telecom/quote-document");
+    const { DEFAULT_PROMOTIONS } = await import("../telecom/promotions");
+    const { MOCK_CATALOGUE } = await import("../telecom/catalogue");
+    const { renderQuotePdf } = await import("../telecom/quote-pdf");
+    const mk = (promotions: typeof DEFAULT_PROMOTIONS) => buildQuoteDocument({
+      ref: "WQ-2026-000009", issuedOn: "2026-12-17", validityDays: 30,
+      customer: { businessName: "Test Bakery Ltd.", contactName: "Pat Tester", email: "pat@test-bakery.invalid", phone: "", serviceAddress: "1 Test St", city: "Toronto" },
+      input: { province: "ON", mode: "rogers", asOf: "2026-12-17", selections: { rogers: { internetId: "rogers-1500-fttb" } }, currentMonthlyBillCents: null },
+      catalogue: MOCK_CATALOGUE, promotions,
+    });
+    const withPromo = await renderQuotePdf(mk(DEFAULT_PROMOTIONS));
+    const without = await renderQuotePdf(mk([]));
+    expect(withPromo.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(withPromo.length).toBeGreaterThan(without.length);
+    expect(mk(DEFAULT_PROMOTIONS).providers[0].promotions?.[0].headline).toBe("CA$600.00 bill credit from Rogers");
+  });
+});

@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireTelecomUser } from "@/lib/telecom-auth";
 import { MOCK_CATALOGUE } from "@/lib/telecom/catalogue";
 import { buildQuoteDocument } from "@/lib/telecom/quote-document";
 import { renderQuotePdf } from "@/lib/telecom/quote-pdf";
+import { loadPromotions } from "@/lib/telecom/promotions-store";
 import { parseQuoteBody } from "@/lib/telecom/quote-request";
 
 // Stateless PDF download. The body carries only selections and customer
@@ -26,6 +28,7 @@ export async function POST(request: Request) {
     customer: parsed.value.customer,
     input: { ...parsed.value.input, asOf: today },
     catalogue: MOCK_CATALOGUE,
+    promotions: await loadPromotions(getSupabaseAdmin()),
   });
   const pdf = await renderQuotePdf(doc);
   return new NextResponse(new Uint8Array(pdf), {

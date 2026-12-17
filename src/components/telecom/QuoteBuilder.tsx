@@ -6,19 +6,24 @@ import { formatCents, itemsFor, MOCK_CATALOGUE, quotableProvinces, type Provider
 import { buildQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
+import { applicablePromotions, promotionNotice, type Promotion } from "@/lib/telecom/promotions";
+import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteCustomer } from "@/lib/telecom/quote-document";
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const PROVINCES: ProvinceCode[] = quotableProvinces(MOCK_CATALOGUE);
 
-export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?: QuoteMode }) {
-  const [province, setProvince] = useState<ProvinceCode>("ON");
+export type QuoteLeadPrefill = { id: string; province: ProvinceCode | null; customer: QuoteCustomer };
+
+export default function QuoteBuilder({ initialMode = "compare", promotions = [], lead = null }: { initialMode?: QuoteMode; promotions?: Promotion[]; lead?: QuoteLeadPrefill | null }) {
+  const [province, setProvince] = useState<ProvinceCode>(lead?.province && PROVINCES.includes(lead.province) ? lead.province : "ON");
+  const [showPreview, setShowPreview] = useState(false);
   const [mode, setMode] = useState<QuoteMode>(initialMode);
   const [sel, setSel] = useState<Record<ProviderKey, ProviderSelection>>({
     bell: { internetId: null, mobileLines: [], landlineQty: 0 },
     rogers: { internetId: null, mobileLines: [], landlineQty: 0 },
   });
   const [bill, setBill] = useState("");
-  const [customer, setCustomer] = useState({ businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
+  const [customer, setCustomer] = useState<QuoteCustomer>(lead?.customer ?? { businessName: "", contactName: "", email: "", phone: "", serviceAddress: "", city: "" });
   const [busy, setBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -29,7 +34,7 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
     setSaveMsg(null);
     try {
       const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
-      const res = await saveQuoteAction({ province, mode, selections: sel, customer, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
+      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? null, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
       setSaveMsg(res.ok ? { ok: true, text: res.emailed ? `Quotation ${res.ref} emailed to the customer.` : `Quotation ${res.ref} saved.` } : { ok: false, text: res.error });
     } catch {
       setSaveMsg({ ok: false, text: "The quotation could not be saved." });
@@ -71,6 +76,23 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
       { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY },
       MOCK_CATALOGUE,
     );
+  })();
+
+  // On-screen preview: the SAME pure builders the server uses for the PDF and the
+  // email, so what the agent reads here is what the customer receives. The
+  // server recomputes everything again when saving or sending.
+  const preview = (() => {
+    if (!showPreview) return null;
+    const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
+    const doc = buildQuoteDocument({
+      ref: "PREVIEW", issuedOn: TODAY, validityDays: null, customer,
+      input: { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY },
+      catalogue: MOCK_CATALOGUE, promotions,
+    });
+    const gate = canEmailQuote(doc);
+    const text = buildQuoteEmailText(doc, "Your Winsalot agent", { unsubscribeUrl: `${window.location.origin}/unsubscribe/<added-when-sent>` });
+    const html = buildQuoteEmailHtml(doc, "Your Winsalot agent", { siteUrl: window.location.origin });
+    return { doc, gate, text, html };
   })();
 
   return (
@@ -147,6 +169,13 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
                   </label>
                 )}
 
+                {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetId, asOf: TODAY }).map(promotionNotice).map((n) => (
+                  <div key={n.id} className="rounded-md border p-2 text-xs" style={{ borderColor: accent, backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
+                    <div className="font-semibold" style={{ color: accent }}>{n.headline}</div>
+                    <div className="text-slate-700">{n.detail}</div>
+                  </div>
+                ))}
+
                 {quote && (
                   <div className="border-t pt-3">
                     {quote.lines.map((l) => (
@@ -197,14 +226,30 @@ export default function QuoteBuilder({ initialMode = "compare" }: { initialMode?
           <button type="button" onClick={() => save(false)} disabled={busy || !result.issuable} title={result.issuable ? undefined : "Only a complete, confirmed quotation can be saved"} className="rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-50">
             Save quotation
           </button>
-          <button type="button" onClick={() => save(true)} disabled={busy || !result.issuable} title={result.issuable ? undefined : "Only a complete, confirmed quotation can be emailed"} className="rounded-md border border-slate-900 px-3 py-1.5 text-sm font-medium disabled:border-slate-300 disabled:opacity-50">
-            Save &amp; email to customer
+          <button type="button" onClick={() => setShowPreview((v) => !v)} className="rounded-md border border-slate-900 px-3 py-1.5 text-sm font-medium">
+            {showPreview ? "Hide preview" : "Preview quote & email"}
           </button>
           <span className="text-xs text-slate-500">Emailed quotes are tracked (sent, delivered, opened) with follow-ups at 2, 5 and 10 days.</span>
         </div>
         {pdfError && <p className="mt-2 text-xs text-red-700">{pdfError}</p>}
         {saveMsg && <p className={`mt-2 text-xs ${saveMsg.ok ? "text-green-700" : "text-red-700"}`} role="status">{saveMsg.text}</p>}
       </section>
+      {preview && (
+        <section className="rounded-xl border bg-white p-4" aria-label="Quote and email preview">
+          <h2 className="mb-1 text-sm font-semibold text-slate-800">Email preview</h2>
+          <p className="mb-2 text-xs text-slate-600">To: {customer.email || "(no email yet)"} · Subject: {preview.text.subject} · PDF attached</p>
+          <iframe title="Customer email preview" sandbox="" srcDoc={preview.html} className="h-[28rem] w-full rounded-md border" />
+          {!preview.gate.ok && (
+            <ul className="mt-2 list-disc pl-5 text-xs text-amber-800">{preview.gate.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => save(true)} disabled={busy || !preview.gate.ok} className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+              Save &amp; email to customer
+            </button>
+            <span className="text-xs text-slate-500">Customers who unsubscribed or are on the do-not-contact list are blocked automatically. An unsubscribe link is added when sent.</span>
+          </div>
+        </section>
+      )}
       {result.notice && <p className="text-xs font-medium text-amber-800">{result.notice}</p>}
       {!result.issuable && <p className="text-xs text-amber-800">Preview only - this quote cannot be issued to a customer yet.</p>}
       <p className="text-xs text-slate-500">{result.disclaimer}</p>
