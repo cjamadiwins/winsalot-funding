@@ -16,7 +16,7 @@ function Unconfirmed({ children }: { children: React.ReactNode }) {
 }
 
 function termCell(i: CatalogueItem) {
-  if (i.termMonths == null) return <Unconfirmed>Term TBC</Unconfirmed>;
+  if (i.termMonths == null) return i.termConfirmed ? <>No term</> : <Unconfirmed>Term TBC</Unconfirmed>;
   return i.termConfirmed ? <>{i.termMonths} mo</> : <Unconfirmed>{i.termMonths} mo (TBC)</Unconfirmed>;
 }
 function creditCell(i: CatalogueItem) {

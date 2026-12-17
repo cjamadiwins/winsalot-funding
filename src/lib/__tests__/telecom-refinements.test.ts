@@ -38,10 +38,11 @@ describe("no sample statistics", () => {
 });
 
 describe("36-month commitment on every package", () => {
-  it("every active catalogue item is a confirmed 36-month term", () => {
-    for (const i of MOCK_CATALOGUE.items.filter((x) => x.active)) {
+  it("every active internet package is a confirmed 36-month term; Rogers Mobility has none", () => {
+    for (const i of MOCK_CATALOGUE.items.filter((x) => x.active && x.kind !== "mobility")) {
       expect([i.id, i.termMonths, i.termConfirmed]).toEqual([i.id, TELECOM_CONTRACT_TERM_MONTHS, true]);
     }
+    for (const i of MOCK_CATALOGUE.items.filter((x) => x.kind === "mobility")) expect([i.id, i.termMonths]).toEqual([i.id, null]);
     expect(TELECOM_CONTRACT_TERM_MONTHS).toBe(36);
   });
   it("no outdated contract-term-unconfirmed wording remains in documents", () => {
@@ -156,3 +157,60 @@ describe("package ordering (single display order)", () => {
 function pos0(p: number[]): boolean {
   return p.every((x) => x >= 0);
 }
+
+describe("British Columbia tax (GST 5% + PST 7%)", () => {
+  it("is confirmed at 12% total and applies to Bell and Rogers quotes; Quebec stays on standby", () => {
+    const bc = MOCK_CATALOGUE.taxRates.find((t) => t.province === "BC")!;
+    expect(bc.confirmed).toBe(true);
+    expect(bc.components).toEqual([{ name: "GST", rateBps: 500 }, { name: "PST", rateBps: 700 }]);
+    expect(MOCK_CATALOGUE.taxRates.find((t) => t.province === "QC")!.confirmed).toBe(false);
+    expect(MOCK_CATALOGUE.settings.standbyProvinces).toEqual(["QC"]);
+    const r = buildQuote({ province: "BC", mode: "rogers", asOf: ASOF, selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }] } } }, MOCK_CATALOGUE);
+    expect(r.issuable).toBe(true);
+    const q = r.quotes[0];
+    expect(q.taxes.map((t) => t.name)).toEqual(["GST", "PST"]);
+    expect(q.taxCents).toBe(Math.round(q.subtotalCents * 0.12));
+    expect(buildQuote({ province: "QC", mode: "bell", asOf: ASOF, selections: {} }, MOCK_CATALOGUE).issuable).toBe(false);
+  });
+});
+
+import { quoteEmailSubject } from "@/lib/telecom/quote-document";
+import { renderQuotePdf } from "@/lib/telecom/quote-pdf";
+
+describe("Rogers Mobility has no term; subject lines", () => {
+  const customer = { businessName: "T", contactName: "P", email: "p@example.com" } as never;
+  const mk = (mode: "bell" | "rogers" | "compare", selections: object, province: "ON" | "AB" = "ON") =>
+    buildQuoteDocument({ ref: "WQ-2026-000042", issuedOn: ASOF, validityDays: null, customer, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS, input: { province, mode, asOf: ASOF, selections } as never });
+  const mobile = { mobileLines: [{ planId: "rogers-mobile-40", qty: 2 }], layout: "separate" as const };
+
+  it("a Mobility-only quotation shows no term anywhere", async () => {
+    const d = mk("rogers", { rogers: mobile });
+    expect(d.providers[0].term).toBe("");
+    const text = buildQuoteEmailText(d, "Agent").body;
+    const html = buildQuoteEmailHtml(d, "Agent", { siteUrl: "https://x.test" });
+    expect(text).not.toMatch(/month term|36/);
+    expect(html).not.toMatch(/month term/);
+    const pdf = await renderQuotePdf(d);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  });
+  it("combined Internet + Mobility states the 36 months apply to the internet service only", () => {
+    const d = mk("rogers", { rogers: { internetIds: ["rogers-1500-fttb"], ...mobile, layout: "combined" } });
+    expect(d.providers[0].term).toBe("36-month term (internet service only)");
+    expect(buildQuoteEmailText(d, "Agent").body).toMatch(/\(36-month term \(internet service only\)\)/);
+    expect(d.providers[0].internetRows.find((r) => r.label === "Contract length")!.value).toBe("36 months");
+  });
+  it("internet-only keeps the plain 36-month term; prices are unchanged by the term change", () => {
+    const d = mk("rogers", { rogers: { internetIds: ["rogers-1500-fttb"], layout: "separate" } });
+    expect(d.providers[0].term).toBe("36-month term");
+    const m = mk("rogers", { rogers: mobile });
+    const plan = MOCK_CATALOGUE.items.find((x) => x.id === "rogers-mobile-40")!;
+    expect(m.providers[0].subtotal).toBe(`$${((plan.monthlyCents * 2) / 100).toFixed(2)}`);
+  });
+  it("subject lines are Title Case, name the provider(s) and keep the unique reference", () => {
+    expect(buildQuoteEmailText(mk("bell", { bell: { internetIds: ["bell-on-1000"] } }), "A").subject).toBe("Your Bell Business Quotation WQ-2026-000042");
+    expect(buildQuoteEmailText(mk("rogers", { rogers: mobile }), "A").subject).toBe("Your Rogers Business Quotation WQ-2026-000042");
+    const both = mk("compare", { bell: { internetIds: ["bell-on-1000"] }, rogers: { internetIds: ["rogers-1500-fttb"] } });
+    expect(quoteEmailSubject(both)).toBe("Your Bell & Rogers Business Quotation WQ-2026-000042");
+    expect(buildQuoteEmailText(both, "A").subject).not.toMatch(/internet quotation/i);
+  });
+});

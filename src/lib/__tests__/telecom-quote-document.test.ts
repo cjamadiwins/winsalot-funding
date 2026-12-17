@@ -32,8 +32,9 @@ describe("quote document", () => {
     expect(d.dealerNotice).toMatch(/not presented as a directly authorized/);
   });
   it("is a preview (and not emailable) until taxes are confirmed", () => {
-    // British Columbia's rates are still unconfirmed in the catalogue.
-    const d = buildQuoteDocument({ ref: "X", issuedOn: "2026-12-16", validityDays: null, customer, catalogue: MOCK_CATALOGUE, input: { province: "BC", mode: "bell", asOf: "2026-12-16", selections: { bell: { internetId: "bell-abbc-1500" } } } });
+    // Taxes are confirmed for ON, AB and BC; an unconfirmed catalogue still previews only.
+    const unconfirmedBc = { ...MOCK_CATALOGUE, taxRates: MOCK_CATALOGUE.taxRates.map((t) => (t.province === "BC" ? { ...t, confirmed: false } : t)) };
+    const d = buildQuoteDocument({ ref: "X", issuedOn: "2026-12-16", validityDays: null, customer, catalogue: unconfirmedBc, input: { province: "BC", mode: "bell", asOf: "2026-12-16", selections: { bell: { internetId: "bell-abbc-1500" } } } });
     expect(d.isPreview).toBe(true);
     expect(canEmailQuote(d).ok).toBe(false);
   });

@@ -221,7 +221,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 4000,
       provinces: ALL,
       provincesConfirmed: true,
-      termMonths: 36,
+      termMonths: null,
       termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
@@ -240,7 +240,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 5500,
       provinces: ALL,
       provincesConfirmed: true,
-      termMonths: 36,
+      termMonths: null,
       termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
@@ -259,7 +259,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       monthlyCents: 6500,
       provinces: ALL,
       provincesConfirmed: true,
-      termMonths: 36,
+      termMonths: null,
       termConfirmed: true,
       signupCreditCents: null,
       creditMonth: null,
@@ -284,10 +284,9 @@ export const MOCK_CATALOGUE: Catalogue = {
       note: "The list of eligible Rogers cellphone plans is to be confirmed.",
     },
   ],
-  // Statutory rates. Ontario (HST 13%) and Alberta (GST 5%, no provincial sales
-  // tax) are verified. British Columbia (GST 5% + PST 7%) stays UNCONFIRMED
-  // until it is verified that PST applies to these services, and Quebec stays
-  // unconfirmed (standby). A province whose rates are unconfirmed can only be
+  // Statutory rates. Ontario (HST 13%), Alberta (GST 5%, no provincial sales
+  // tax) and British Columbia (GST 5% + PST 7% = 12%, confirmed by the owner)
+  // are verified. Quebec stays unconfirmed (standby). A province whose rates are unconfirmed can only be
   // previewed, never issued.
   taxRates: [
     { province: "ON", components: [{ name: "HST", rateBps: 1300 }], confirmed: true },
@@ -298,7 +297,7 @@ export const MOCK_CATALOGUE: Catalogue = {
         { name: "GST", rateBps: 500 },
         { name: "PST", rateBps: 700 },
       ],
-      confirmed: false,
+      confirmed: true,
     },
     // GST 5% + QST 9.975%: standard published rates, NOT confirmed. Must be
     // confirmed by an admin before any Quebec quote is issued.
