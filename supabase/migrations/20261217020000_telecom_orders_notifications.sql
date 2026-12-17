@@ -1,5 +1,5 @@
 -- Business Telecom, migration 6: per-recipient order notification tracking + test orders.
--- STATUS: NOT APPLIED. Review, then apply with admin approval (no paid branch).
+-- STATUS: APPLIED to Business Finance production on 2026-12-17 with admin approval (additive only).
 -- ADDITIVE ONLY: adds nullable / defaulted columns to public.telecom_orders (created by
 -- migration 5). No existing CRM table, column, policy or function is touched, and no
 -- existing row changes meaning (every existing order is is_test = false).
