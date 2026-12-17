@@ -1,6 +1,6 @@
 -- Business Telecom workspace - quotations and partner referrals.
--- PROPOSED, NOT APPLIED. Requires the Phase 1 foundation migration
--- (20261216000000_telecom_foundation.sql) first. Purely additive: new telecom_
+-- APPLIED to the production Business Finance project on 2026-12-17 (admin-approved).
+-- Requires 20261216000000_telecom_foundation.sql first. Purely additive: new telecom_
 -- tables only, no change to or foreign key into any existing CRM table
 -- (email / lead links are plain uuid columns, deliberately unconstrained so
 -- telecom can never block or be blocked by existing tables).

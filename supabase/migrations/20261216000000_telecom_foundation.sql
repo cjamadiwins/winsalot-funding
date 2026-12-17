@@ -1,6 +1,6 @@
 -- Business Telecom workspace - Phase 1 foundation.
--- PROPOSED, NOT APPLIED. Review and approval required before this is run on
--- any Supabase project. Purely additive: creates three new telecom_ tables and
+-- APPLIED to the production Business Finance project on 2026-12-17 (admin-approved).
+-- Purely additive: creates three new telecom_ tables and
 -- one helper function; it does not alter, read from or backfill any existing
 -- table, and nothing existing depends on it. The workspace stays invisible
 -- until TELECOM_ENABLED=true is set.

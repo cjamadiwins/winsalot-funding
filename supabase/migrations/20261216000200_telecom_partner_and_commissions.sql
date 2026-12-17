@@ -1,6 +1,6 @@
 -- Business Telecom workspace - partner contact and corporate partner commissions.
--- PROPOSED, NOT APPLIED. Requires the foundation migration
--- (20261216000000_telecom_foundation.sql). Additive: new columns on the
+-- APPLIED to the production Business Finance project on 2026-12-17 (admin-approved).
+-- Requires 20261216000000_telecom_foundation.sql. Additive: new columns on the
 -- telecom_settings table that migration creates, and new telecom_ tables. It
 -- touches no existing CRM table, payroll table or agent-incentive table.
 
