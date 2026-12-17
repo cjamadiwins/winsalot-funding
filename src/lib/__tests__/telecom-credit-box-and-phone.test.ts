@@ -18,6 +18,7 @@ const BELL_NET = "CA$350.00 one-time bill credit applied to your second invoice"
 const ROGERS_NET = "CA$600.00 one-time bill credit applied to your bill";
 const LANDLINE = "CA$150.00 one-time bill credit applied to your second invoice";
 const bellNet = (p: P) => (p === "ON" ? [BELL_NET] : []); // the CA$350 Bell credit is Ontario only
+const landlineNet = (p: P) => (p === "ON" ? [LANDLINE] : []); // the CA$150 landline credit is not offered in AB/BC
 const bellId = (p: P) => (p === "ON" ? "bell-on-1000" : "bell-abbc-1500");
 const BOX = (t: string) => new RegExp(`border:2px solid #15803d[^>]*><div style="font-size:14px;font-weight:bold;color:#15803d">${t.replace(/[$.]/g, "\\$&")}</div><div style="font-size:12px;color:#14532d;margin-top:2px">${BILL_CREDIT_NOT_DEDUCTED_NOTE.replace(/[;.]/g, "\\$&")}</div>`);
 
@@ -54,15 +55,16 @@ describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-tim
   }, 30000);
   it("combined Bell internet + landline shows both boxes; the landline credit is unchanged", () => {
     const d = mk(prov, "bell", { bell: { internetId: bellId(prov), landlineQty: 1, layout: "combined" } });
-    expect(d.providers[0].billCredits?.map((c) => c.text)).toEqual([...bellNet(prov), LANDLINE]);
+    expect(d.providers[0].billCredits?.map((c) => c.text) ?? []).toEqual([...bellNet(prov), ...landlineNet(prov)]);
     const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
-    expect(html).toMatch(BOX(LANDLINE));
+    if (prov === "ON") expect(html).toMatch(BOX(LANDLINE));
+    else expect(html).not.toContain("CA$150");
     if (prov === "ON") expect(html).toMatch(BOX(BELL_NET));
     else expect(html).not.toContain("CA$350");
   });
   it("separate options: each option carries only its own credit", () => {
     const d = mk(prov, "bell", { bell: { internetIds: [bellId(prov)], landlineQty: 1, layout: "separate" } });
-    expect(d.providers.map((p) => (p.billCredits ?? []).map((c) => c.text))).toEqual([bellNet(prov), [LANDLINE]]);
+    expect(d.providers.map((p) => (p.billCredits ?? []).map((c) => c.text))).toEqual([bellNet(prov), landlineNet(prov)]);
   });
 });
 
@@ -118,6 +120,18 @@ describe("Bell $350 credit is Ontario only", () => {
     }
     for (const prov of ["ON", "AB", "BC"] as P[]) {
       expect(mk(prov, "rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].billCredits?.map((c) => c.text)).toEqual([ROGERS_NET]);
+    }
+  });
+});
+
+describe("Bell Landline CA$150 credit is not offered in AB/BC", () => {
+  it("is still applied in Ontario; Alberta/BC show no credit box and the $28.71 price is unchanged", () => {
+    expect(mk("ON", "bell", { bell: { landlineQty: 1 } }).providers[0].billCredits?.map((c) => c.text)).toEqual([LANDLINE]);
+    for (const prov of ["AB", "BC"] as P[]) {
+      const l = mk(prov, "bell", { bell: { landlineQty: 1 } }).providers[0];
+      expect(l.billCredits ?? []).toEqual([]);
+      expect(l.subtotal).toBe("$28.71");
+      expect(l.notes.join(" ")).not.toMatch(/credit/i);
     }
   });
 });

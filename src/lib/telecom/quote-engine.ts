@@ -209,6 +209,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   for (const a of added) {
     const it = a.item;
     if (it.signupCreditCents == null) continue;
+    if (it.noCreditProvinces?.includes(input.province)) continue; // credit not offered in this province
     if (!it.creditConfirmed) { q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents, month: it.creditMonth, applied: false, reason: "Not confirmed", itemId: it.id, kind: it.kind }); continue; }
     // A landline credit is ONE one-time credit per quotation, however many lines are quoted.
     const cents = it.kind === "landline" ? it.signupCreditCents : it.signupCreditCents * a.qty;
