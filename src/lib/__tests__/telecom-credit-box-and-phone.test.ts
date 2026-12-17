@@ -87,3 +87,18 @@ describe("business phone in the signature", () => {
     expect(h).toContain("Best regards,<br>Winsalot Corp.<br>Business Telecommunications Solutions<br>Tel: <a href=\"tel:+16473001270\"");
   });
 });
+
+describe("signature never repeats Winsalot Corp.", () => {
+  const d = mk("ON", "bell", { bell: { internetId: "bell-on-1000" } });
+  it.each(["Winsalot Corp.", "Winsalot Corp", " winsalot corp. "])("sender name %j adds no extra line", (name) => {
+    const text = buildQuoteEmailText(d, name).body;
+    const html = buildQuoteEmailHtml(d, name, { siteUrl: "https://x.test" });
+    expect(text).toContain("proceed.\n\nWinsalot Corp.\nBusiness Telecommunications Solutions\nTel: 647-300-1270\nPrepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+    expect(text.match(/Winsalot Corp\./g)).toHaveLength(2); // signature + dealer notice
+    expect(html).toContain("<p>Winsalot Corp.<br>Business Telecommunications Solutions<br>Tel: <a href=\"tel:+16473001270\"");
+  });
+  it("a named agent still signs above the company lines", () => {
+    expect(buildQuoteEmailText(d, "Sam Agent").body).toContain("\n\nSam Agent\nWinsalot Corp.\nBusiness Telecommunications Solutions\nTel:");
+    expect(buildQuoteEmailHtml(d, "Sam Agent", { siteUrl: "https://x.test" })).toContain("<p>Sam Agent<br>Winsalot Corp.<br>");
+  });
+});

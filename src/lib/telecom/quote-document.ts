@@ -90,6 +90,13 @@ export const BILL_CREDIT_NOT_DEDUCTED_NOTE = "This one-time credit is applied to
 // The standard branding block and dealer notice are ALWAYS rendered from the
 // current configuration, so a quotation frozen before a branding change is
 // still sent (or re-sent) with the standard branding.
+// The signature starts with the sending agent's name, but never repeats the
+// company: an account whose display name is "Winsalot Corp." adds no extra line.
+export function signatureSenderLines(senderName: string): string[] {
+  const name = senderName.trim();
+  return !name || /^winsalot(\s+corp\.?)?$/i.test(name) ? [] : [name];
+}
+
 export function standardBrandLines(): string[] {
   return [...TELECOM_BRAND_LINES];
 }
@@ -301,7 +308,7 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     "",
     "Reply to this email with any questions, or to let us know you would like to proceed.",
     "",
-    senderName,
+    ...signatureSenderLines(senderName),
     ...brand,
     "",
     TELECOM_NOT_DEALER_NOTICE,
@@ -362,7 +369,7 @@ ${doc.comparison ? `<p><strong>${esc(doc.comparison)}</strong></p>` : ""}
 ${doc.validUntil ? `<p style="font-size:13px">This quotation is valid until ${esc(doc.validUntil)}.</p>` : ""}
 <p style="font-size:12px;color:#475569">${esc(doc.disclaimer)}</p>
 <p>Reply to this email with any questions, or to let us know you would like to proceed.</p>
-<p>${esc(senderName)}<br>${brandLinesHtml(brand, esc)}</p>
+<p>${[...signatureSenderLines(senderName).map(esc), brandLinesHtml(brand, esc)].join("<br>")}</p>
 <p style="font-size:11px;color:#94a3b8">${esc(TELECOM_NOT_DEALER_NOTICE)}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;
