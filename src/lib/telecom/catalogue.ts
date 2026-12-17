@@ -110,6 +110,8 @@ export type Catalogue = {
 };
 
 const ALL: ProvinceCode[] = ["ON", "AB", "BC"];
+// Rogers Mobility plans and pricing are nationwide: the same packages apply in SK and MB.
+const ROGERS_MOBILITY_PROVINCES: ProvinceCode[] = ["ON", "AB", "BC", "SK", "MB"];
 
 // Rogers Business Internet, Western Canada (AB, BC, SK, MB). Prices are monthly,
 // before tax, per the supplied price list: [Mbps, 3-yr internet only, 3-yr bundled,
@@ -338,7 +340,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       kind: "mobility",
       name: "Rogers Mobility 160 GB (Canada-USA)",
       monthlyCents: 4000,
-      provinces: ALL,
+      provinces: ROGERS_MOBILITY_PROVINCES,
       provincesConfirmed: true,
       termMonths: null,
       termConfirmed: true,
@@ -358,7 +360,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       kind: "mobility",
       name: "Rogers Mobility Unlimited (Canada-USA-Mexico)",
       monthlyCents: 5500,
-      provinces: ALL,
+      provinces: ROGERS_MOBILITY_PROVINCES,
       provincesConfirmed: true,
       termMonths: null,
       termConfirmed: true,
@@ -381,7 +383,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       kind: "mobility",
       name: "Rogers Mobility Global Unlimited",
       monthlyCents: 6500,
-      provinces: ALL,
+      provinces: ROGERS_MOBILITY_PROVINCES,
       provincesConfirmed: true,
       termMonths: null,
       termConfirmed: true,

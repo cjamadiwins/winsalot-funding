@@ -387,7 +387,7 @@ function OptionCard({ quote, index, count, promotions, province }: { quote: Prov
         const item = MOCK_CATALOGUE.items.find((i) => i.id === quote.internetId);
         return item ? <div className="mt-2 rounded border-l-4 bg-slate-50 p-2 text-xs" style={{ borderColor: TELUS_GREEN }}><div className="font-semibold">{item.speedText}</div>{item.regularMonthlyCents ? <div>Regular price: <s>{formatCents(item.regularMonthlyCents)}</s> (before tax)</div> : null}<PlanFeatures item={item} /></div> : null;
       })()}
-      {quote.provider !== "telus" && quote.internetId && quote.lines.length > 0 && (
+      {quote.provider !== "telus" && quote.internetId && !quote.internetId.startsWith("rogers-w-") && quote.lines.length > 0 && (
         <div className="mt-2 rounded border-l-2 bg-slate-50 p-2 text-xs">
           <div className="font-semibold">{TELECOM_INTERNET_BENEFITS.heading}</div>
           <div>{TELECOM_INTERNET_BENEFITS.modem} - <b className="text-green-700">FREE</b></div>

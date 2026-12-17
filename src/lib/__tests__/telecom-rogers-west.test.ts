@@ -124,3 +124,39 @@ describe("customer-facing Rogers western quotes", () => {
     expect(readFileSync("src/lib/telecom/config.ts", "utf8")).toMatch(/rogers: "https:\/\/www\.rogers\.com\/business\/internet-services\/internet"/);
   });
 });
+
+describe("Rogers Mobility is nationwide (SK and MB included)", () => {
+  const MOBILE: [string, number][] = [["rogers-mobile-40", 4000], ["rogers-mobile-55", 5500], ["rogers-mobile-65", 6500]];
+  for (const prov of ["ON", "AB", "BC", "SK", "MB"] as const) {
+    it(`${prov}: standalone mobility quotes use existing prices, tax and no contract term`, () => {
+      for (const [planId, cents] of MOBILE) {
+        const q = buildQuote({ province: prov, mode: "rogers", asOf: AS_OF, selections: { rogers: { mobileLines: [{ planId, qty: 1 }] } } }, MOCK_CATALOGUE).quotes[0];
+        expect(q.errors, `${prov} ${planId}`).toEqual([]);
+        expect(q.subtotalCents).toBe(cents);
+        expect(q.termMonths ?? null).toBeNull();
+        const tax = prov === "ON" ? 1300 : (TAX[prov] ?? []).reduce((a, t) => a + t.bps, 0);
+        expect(q.monthlyTotalCents).toBe(cents + Math.round((cents * tax) / 10000));
+      }
+    });
+  }
+  for (const prov of ["SK", "MB"] as const) {
+    it(`${prov}: bundled internet plus cellphone, no modem/installation promise anywhere`, () => {
+      const input = { province: prov, mode: "rogers" as const, asOf: AS_OF, selections: { rogers: { internetId: "rogers-w-300-3y-bundle", mobileLines: [{ planId: "rogers-mobile-55", qty: 1 }], layout: "combined" as const } } };
+      const q = buildQuote(input, MOCK_CATALOGUE).quotes[0];
+      expect(q.errors).toEqual([]);
+      expect(q.lines.map((l) => [l.kind, l.totalCents])).toEqual([["internet", 7000], ["mobility", 5500]]);
+      expect(q.discounts).toEqual([]);
+      const d = buildQuoteDocument({ ref: "WQ-T", issuedOn: AS_OF, validityDays: 30, customer, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS, input });
+      expect(d.providers[0].benefits).toBeUndefined();
+      const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
+      const text = buildQuoteEmailText(d, "A").body;
+      for (const out of [html, text]) { expect(out).not.toMatch(/Modem included|Professional installation|FREE/); }
+    });
+  }
+  it("standalone mobility quote carries no 36-month text; Ontario internet keeps its modem/installation block", () => {
+    const d = buildQuoteDocument({ ref: "WQ-T", issuedOn: AS_OF, validityDays: 30, customer, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS, input: { province: "SK", mode: "rogers", asOf: AS_OF, selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }] } } } });
+    expect(buildQuoteEmailText(d, "A").body).not.toMatch(/36 months/);
+    const on = buildQuoteDocument({ ref: "WQ-T", issuedOn: AS_OF, validityDays: 30, customer, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS, input: { province: "ON", mode: "rogers", asOf: AS_OF, selections: { rogers: { internetIds: ["rogers-1500-fttb"], layout: "separate" } } } });
+    expect(on.providers[0].benefits?.items).toHaveLength(2);
+  });
+});
