@@ -4,8 +4,8 @@
 // run against the catalogue - never from client-supplied numbers.
 import { formatCents, itemsFor, type Catalogue, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
-import { TELECOM_BRAND_LINES, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
-import { applicablePromotions, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
+import { TELECOM_BRAND_LINES, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
+import { applicablePromotions, creditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
   businessName: string;
@@ -113,12 +113,12 @@ export function buildQuoteDocument(args: {
       ? [
           { label: "Internet speed", value: internet.speedMbps ? (internet.speedMbps >= 1000 ? `${internet.speedMbps / 1000} Gbps` : `${internet.speedMbps} Mbps`) : internet.name },
           { label: "Monthly cost (before tax)", value: formatCents(internet.monthlyCents) },
-          { label: "Contract length", value: internet.termMonths && internet.termConfirmed ? `${internet.termMonths} months` : "To be confirmed" },
+          { label: "Contract length", value: internet.termMonths && internet.termConfirmed ? `${internet.termMonths} months` : `${TELECOM_CONTRACT_TERM_MONTHS} months` },
           {
             label: "Promotional credit",
             value:
               internet.signupCreditCents && internet.creditConfirmed
-                ? `${formatCents(internet.signupCreditCents)}${internet.creditMonth ? ` applied in month ${internet.creditMonth}` : ""}`
+                ? internet.creditMonth === 2 ? creditText(internet.signupCreditCents) : `${formatCents(internet.signupCreditCents)}${internet.creditMonth ? ` applied in month ${internet.creditMonth}` : ""}`
                 : internet.signupCreditCents
                   ? "To be confirmed"
                   : "None",
@@ -156,12 +156,12 @@ export function buildQuoteDocument(args: {
       subtotal: formatCents(q.subtotalCents),
       taxes: q.taxes.map((t) => ({ name: t.name, amount: formatCents(t.cents) })),
       monthlyTotal: formatCents(q.monthlyTotalCents),
-      credits: q.credits.map((c) => ({ text: `${c.label}: ${formatCents(c.cents)}${c.month ? ` (month ${c.month})` : ""}${c.applied ? "" : " - not applied until confirmed"}`, applied: c.applied })),
+      credits: q.credits.map((c) => ({ text: `${c.label}: ${formatCents(c.cents)}${c.month === 2 ? " - applied to your second invoice" : c.month ? ` (month ${c.month})` : ""}${c.applied ? "" : " - not applied until confirmed"}`, applied: c.applied })),
       savingsText:
         q.monthlySavingsCents == null ? null : `${q.monthlySavingsCents >= 0 ? "Saves" : "Costs"} ${formatCents(Math.abs(q.monthlySavingsCents))} per month compared with your current bill`,
-      term: q.termMonths ? `${q.termMonths}-month term` : "Term to be confirmed",
+      term: `${q.termMonths ?? TELECOM_CONTRACT_TERM_MONTHS}-month term`,
       // The provider's promotion stands in for the "sign-up credit to be confirmed" note.
-      notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit and contract conditions/.test(w)) : q.warnings,
+      notes: promoNotices.length ? q.warnings.filter((w) => !/sign-up credit to be confirmed/.test(w)) : q.warnings,
       errors: q.errors,
       promotions: promoNotices,
       ...(benefits ? { benefits } : {}),

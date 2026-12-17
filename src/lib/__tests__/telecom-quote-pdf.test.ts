@@ -33,6 +33,6 @@ describe("promotion + branding in the PDF", () => {
     const without = await renderQuotePdf(mk([]));
     expect(withPromo.subarray(0, 5).toString()).toBe("%PDF-");
     expect(withPromo.length).toBeGreaterThan(without.length);
-    expect(mk(DEFAULT_PROMOTIONS).providers[0].promotions?.[0].detail).toBe("CA$600.00 bill credit applied to your Rogers account.");
+    expect(mk(DEFAULT_PROMOTIONS).providers[0].promotions?.[0].detail).toBe("CA$600.00 bill credit applied to your second invoice on your Rogers account.");
   });
 });

@@ -21,7 +21,7 @@ function termCell(i: CatalogueItem) {
 }
 function creditCell(i: CatalogueItem) {
   if (i.signupCreditCents == null) return <span className="text-slate-400">-</span>;
-  const label = `${formatCents(i.signupCreditCents)}${i.creditMonth ? ` in month ${i.creditMonth}` : ""}`;
+  const label = `${formatCents(i.signupCreditCents)}${i.creditMonth === 2 ? " on 2nd invoice" : i.creditMonth ? ` in month ${i.creditMonth}` : ""}`;
   return i.creditConfirmed ? <>{label}</> : <Unconfirmed>{label} (TBC)</Unconfirmed>;
 }
 function spec(i: CatalogueItem) {
@@ -40,10 +40,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const providers = (["bell", "rogers"] as const).filter((p) => filter === "all" || filter === p);
   return (
     <>
-      <PageHeader title="Pricing Catalogue" subtitle="CAD · sample data - not live prices" />
+      <PageHeader title="Pricing Catalogue" subtitle="CAD · 36-month commitment on all packages" />
       <FilterNote filter={filter} />
       <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-        Preview using sample data from the supplied price sheet. Items marked TBC are unconfirmed and are never applied to a quote. Taxes: {MOCK_CATALOGUE.settings.priceTaxTreatmentConfirmed ? "" : "tax treatment unconfirmed (shown as pre-tax)."}
+        Items marked TBC are unconfirmed and are never applied to a quote. Taxes: {MOCK_CATALOGUE.settings.priceTaxTreatmentConfirmed ? "" : "tax treatment unconfirmed (shown as pre-tax)."}
       </p>
       {providers.map((p) => {
         const items = MOCK_CATALOGUE.items.filter((i) => i.provider === p && i.active && isOffered(i));
@@ -71,7 +71,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                       <td className="px-4 py-2">
                         {i.provincesConfirmed ? i.provinces.join(", ") : <Unconfirmed>{i.provinces.join(", ")} (TBC)</Unconfirmed>}
                         {i.provinces.every((c) => isProvinceOnStandby(MOCK_CATALOGUE, c)) && (
-                          <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700" title="Pricing loaded; an admin must activate this province before quoting">standby</span>
+                          <span className="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-800" title="Pricing loaded; an admin must activate this province before quoting">standby</span>
                         )}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{formatCents(i.monthlyCents)}</td>

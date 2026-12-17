@@ -186,13 +186,12 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
     if (!it.creditConfirmed) { q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents, month: it.creditMonth, applied: false, reason: "Not confirmed" }); continue; }
     q.credits.push({ label: `${it.name} sign-up credit`, cents: it.signupCreditCents * a.qty, month: it.creditMonth, applied: true });
   }
-  for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit and contract conditions to be confirmed.`);
+  for (const a of added) if (a.item.signupCreditCents == null && a.item.kind === "internet") q.warnings.push(`${a.item.name}: sign-up credit to be confirmed.`);
   q.appliedCreditsCents = q.credits.filter((c) => c.applied).reduce((s, c) => s + c.cents, 0);
 
   // Term: only report when every line's term is confirmed and they agree.
   const terms = added.filter((a) => a.item.termConfirmed && a.item.termMonths != null).map((a) => a.item.termMonths as number);
   const unconfirmedTerm = added.some((a) => !a.item.termConfirmed);
-  if (unconfirmedTerm) q.warnings.push("Contract term is not confirmed for every selected item.");
   if (terms.length > 0 && !unconfirmedTerm && new Set(terms).size === 1) q.termMonths = terms[0];
 
   if (input.currentMonthlyBillCents != null && q.errors.length === 0) q.monthlySavingsCents = input.currentMonthlyBillCents - q.monthlyTotalCents;

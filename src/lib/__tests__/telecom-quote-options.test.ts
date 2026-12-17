@@ -226,7 +226,7 @@ describe("Bell $350 sign-up credit on every Bell internet package", () => {
     expect(ids.length).toBe(12);
     for (const [prov, id] of ids) {
       const p = credit(prov, id);
-      expect(p.internetRows.find((r) => r.label === "Promotional credit")?.value).toBe("$350.00 applied in month 2");
+      expect(p.internetRows.find((r) => r.label === "Promotional credit")?.value).toBe("CA$350.00 bill credit applied to your second invoice");
       expect(p.notes.join(" ")).not.toMatch(/sign-up credit/i);
       expect(p.credits.every((c) => c.applied)).toBe(true);
     }
@@ -244,10 +244,10 @@ describe("Bell $350 sign-up credit on every Bell internet package", () => {
   });
   it("email text/HTML and PDF carry the credit consistently for individual and combined quotes", async () => {
     const d = { ...doc("compare", { bell: { internetIds: ["bell-on-8000"], landlineQty: 1, layout: "combined" }, rogers: { internetIds: ["rogers-1500-fttb"] } }), isPreview: false, previewReason: null };
-    expect(d.providers[0].internetRows.at(-1)?.value).toBe("$350.00 applied in month 2");
-    expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain("$350.00 applied in month 2");
+    expect(d.providers[0].internetRows.at(-1)?.value).toBe("CA$350.00 bill credit applied to your second invoice");
+    expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain("CA$350.00 bill credit applied to your second invoice");
     expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
-    expect(d.providers[1].internetRows.at(-1)?.value).toBe("CA$600.00 bill credit");
+    expect(d.providers[1].internetRows.at(-1)?.value).toBe("CA$600.00 bill credit applied to your second invoice");
   }, 30000);
 });
 
@@ -261,8 +261,8 @@ describe("internet package benefits (modem + waived installation)", () => {
       expect(b.items.slice(0, 2)).toEqual([{ label: "Modem included", value: "FREE", free: true }, { label: "Professional installation", strike: install, value: "FREE", free: true }]);
       expect(b.items[2].label).toBe("Promotional bill credit");
     }
-    expect(doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].benefits!.items[2].value).toBe("CA$600.00 bill credit");
-    expect(bell({ internetId: "bell-on-100" }).providers[0].benefits!.items[2].value).toBe("$350.00 applied in month 2");
+    expect(doc("rogers", { rogers: { internetId: "rogers-1500-fttb" } }).providers[0].benefits!.items[2].value).toBe("CA$600.00 bill credit applied to your second invoice");
+    expect(bell({ internetId: "bell-on-100" }).providers[0].benefits!.items[2].value).toBe("CA$350.00 bill credit applied to your second invoice");
   });
   it("not on landline or mobility options", () => {
     expect(bell({ landlineQty: 2 }).providers[0].benefits).toBeUndefined();

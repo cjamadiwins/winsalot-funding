@@ -53,6 +53,13 @@ export type PromotionNotice = {
   confirmed: boolean;
 };
 
+// Confirmed: the internet bill credits are applied to the second invoice.
+export const CREDIT_TIMING = "applied to your second invoice";
+
+export function creditText(cents: number): string {
+  return `${cad(cents)} bill credit ${CREDIT_TIMING}`;
+}
+
 function cad(cents: number): string {
   return `CA$${(cents / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -98,8 +105,8 @@ export function promotionNotice(p: Promotion): PromotionNotice {
     provider: p.provider,
     name: p.name,
     amount,
-    headline: `${amount} bill credit`,
-    detail: `${amount} bill credit applied to your ${providerName} account.`,
+    headline: `${amount} bill credit ${CREDIT_TIMING}`,
+    detail: `${amount} bill credit ${CREDIT_TIMING} on your ${providerName} account.`,
     confirmed: p.eligibilityConfirmed,
   };
 }
