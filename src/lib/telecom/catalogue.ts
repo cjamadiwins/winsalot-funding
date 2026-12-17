@@ -90,7 +90,7 @@ function bellInternet(province: "ON" | "QC", speedMbps: number, dollars: number,
     provinces: [province],
     provincesConfirmed: true,
     // Supplied pricing sheet: three-year term and $350 credit in month 2
-    // for packages up to 3 Gbps.
+    // (the 8 Gbps package keeps the credit; its term is still to be confirmed).
     termMonths: 36,
     termConfirmed: true,
     signupCreditCents: 35000,
@@ -119,12 +119,10 @@ export const MOCK_CATALOGUE: Catalogue = {
     bellOntarioInternet(3000, 89.95),
     // 8 Gbps: contract and credit conditions require confirmation.
     bellOntarioInternet(8000, 185.0, {
+      // Every Bell Business Internet package carries the $350 credit in month 2.
       termMonths: null,
       termConfirmed: false,
-      signupCreditCents: null,
-      creditMonth: null,
-      creditConfirmed: false,
-      notes: "Contract and credit conditions to be confirmed.",
+      notes: "Contract term to be confirmed.",
     }),
     // Quebec: loaded but on standby (settings.standbyProvinces) until an admin activates it.
     ...[5, 10, 15, 25].map((s) => bellQuebecInternet(s, 44.95)),
@@ -134,12 +132,10 @@ export const MOCK_CATALOGUE: Catalogue = {
     bellQuebecInternet(1500, 74.95),
     bellQuebecInternet(3000, 84.95),
     bellQuebecInternet(8000, 149.95, {
+      // Every Bell Business Internet package carries the $350 credit in month 2.
       termMonths: null,
       termConfirmed: false,
-      signupCreditCents: null,
-      creditMonth: null,
-      creditConfirmed: false,
-      notes: "Contract and credit conditions to be confirmed.",
+      notes: "Contract term to be confirmed.",
     }),
     {
       id: "bell-abbc-1500",
@@ -151,14 +147,14 @@ export const MOCK_CATALOGUE: Catalogue = {
       provincesConfirmed: true,
       termMonths: null,
       termConfirmed: false,
-      signupCreditCents: null,
-      creditMonth: null,
-      creditConfirmed: false,
+      signupCreditCents: 35000,
+      creditMonth: 2,
+      creditConfirmed: true,
       installFeeCents: null,
       promoExpires: null,
       active: true,
       speedMbps: 1500,
-      notes: "Contract terms and sign-up credits to be confirmed.",
+      notes: "Contract term to be confirmed.",
     },
     {
       id: "bell-landline",

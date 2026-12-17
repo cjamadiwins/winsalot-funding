@@ -215,3 +215,38 @@ describe("saved quotations filter and branding for all three quotation types", (
     }, 30000);
   }
 });
+
+describe("Bell $350 sign-up credit on every Bell internet package", () => {
+  const credit = (province: "ON" | "AB" | "BC", id: string, extra: ProviderSelection = {}) => {
+    const d = doc("bell", { bell: { internetId: id, ...extra } }, province);
+    return d.providers[0];
+  };
+  it("every Bell internet package (ON, AB/BC) shows $350 in month 2 and no 'to be confirmed' credit message", () => {
+    const ids: [("ON" | "AB" | "BC"), string][] = [...bellNet.map((i) => ["ON", i.id] as ["ON", string]), ["AB", "bell-abbc-1500"], ["BC", "bell-abbc-1500"]];
+    expect(ids.length).toBe(12);
+    for (const [prov, id] of ids) {
+      const p = credit(prov, id);
+      expect(p.internetRows.find((r) => r.label === "Promotional credit")?.value).toBe("$350.00 applied in month 2");
+      expect(p.notes.join(" ")).not.toMatch(/sign-up credit/i);
+      expect(p.credits.every((c) => c.applied)).toBe(true);
+    }
+  });
+  it("combined internet + landline: credit is on the internet only, once", () => {
+    const r = q("ON", "bell", { bell: { internetIds: ["bell-on-100"], landlineQty: 3, layout: "combined" } });
+    expect(r.quotes[0].credits).toHaveLength(1);
+    expect(r.quotes[0].credits[0].label).toMatch(/Internet/);
+    expect(r.quotes[0].appliedCreditsCents).toBe(35000);
+    expect(r.quotes[0].monthlyTotalCents).toBe(Math.round((6495 + 3 * 2871) * 1.13)); // credit never reduces the monthly total
+  });
+  it("landline alone gets no credit; Rogers never gets the Bell credit", () => {
+    expect(q("ON", "bell", { bell: { landlineQty: 2 } }).quotes[0].appliedCreditsCents).toBe(0);
+    expect(q("ON", "rogers", { rogers: { internetIds: ["rogers-1500-fttb"] } }).quotes[0].appliedCreditsCents).toBe(0);
+  });
+  it("email text/HTML and PDF carry the credit consistently for individual and combined quotes", async () => {
+    const d = { ...doc("compare", { bell: { internetIds: ["bell-on-8000"], landlineQty: 1, layout: "combined" }, rogers: { internetIds: ["rogers-1500-fttb"] } }), isPreview: false, previewReason: null };
+    expect(d.providers[0].internetRows.at(-1)?.value).toBe("$350.00 applied in month 2");
+    expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain("$350.00 applied in month 2");
+    expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
+    expect(d.providers[1].internetRows.at(-1)?.value).toBe("CA$600.00 bill credit");
+  }, 30000);
+});

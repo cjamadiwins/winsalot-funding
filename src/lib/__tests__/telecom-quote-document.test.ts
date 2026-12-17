@@ -42,9 +42,9 @@ describe("quote document", () => {
     const bad = buildQuoteDocument({ ref: "X", issuedOn: "2026-12-16", validityDays: null, customer: { ...customer, email: "nope" }, catalogue: confirmed, input: { province: "ON", mode: "bell", asOf: "2026-12-16", selections: { bell: { internetId: "bell-on-1000" } } } });
     expect(canEmailQuote(bad).ok).toBe(false);
   });
-  it("8 Gbps shows unconfirmed term and credit, never a credit", () => {
+  it("8 Gbps shows the $350 month-2 credit and an unconfirmed term", () => {
     const d = buildQuoteDocument({ ref: "X", issuedOn: "2026-12-16", validityDays: null, customer, catalogue: confirmed, input: { province: "ON", mode: "bell", asOf: "2026-12-16", selections: { bell: { internetId: "bell-on-8000" } } } });
-    expect(d.providers[0].internetRows.map((r) => r.value).slice(2)).toEqual(["To be confirmed", "None"]);
+    expect(d.providers[0].internetRows.map((r) => r.value).slice(2)).toEqual(["To be confirmed", "$350.00 applied in month 2"]);
   });
   it("Quebec quotes are blocked while on standby and use QC pricing once active", () => {
     const qcInput = { province: "QC" as const, mode: "bell" as const, asOf: "2026-12-16", selections: { bell: { internetId: "bell-qc-1000" } } };
