@@ -8,7 +8,8 @@ function bannerAmount(cents: number): string {
 }
 
 // Green promotional credit banner, identical in style for Bell and Rogers.
-// Bell: the $350 catalogue credit on every Bell Business Internet package.
+// Bell: the $350 catalogue credit on Ontario Bell Business Internet packages
+// (Alberta and British Columbia have no Bell credit; the quote builder hides it there).
 // Rogers: the active Rogers promotion (hidden if an admin switched it off).
 // Display only: the credit itself is applied by the quote engine, never here.
 export default function PromotionBanner({ provider, promotions, asOf }: { provider: ProviderKey; promotions: Promotion[]; asOf: string }) {

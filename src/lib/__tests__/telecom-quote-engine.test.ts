@@ -78,7 +78,7 @@ describe("Bell quote", () => {
     expect(q.appliedCreditsCents).toBe(35000);
     expect(q.termMonths).toBe(36);
   });
-  it("8 Gbps and AB/BC carry the $350 credit; all carry the confirmed 36-month term", () => {
+  it("8 Gbps carries the $350 credit; AB/BC carry none; all carry the confirmed 36-month term", () => {
     const q8 = bell("bell-on-8000");
     expect(q8.appliedCreditsCents).toBe(35000);
     expect(q8.credits[0]).toMatchObject({ cents: 35000, month: 2, applied: true });
@@ -86,7 +86,9 @@ describe("Bell quote", () => {
     expect(q8.warnings.join(" ")).not.toMatch(/term/i);
     expect(q8.warnings.join(" ")).not.toMatch(/sign-up credit/i);
     const ab = buildQuote({ province: "AB", mode: "bell", selections: { bell: { internetId: "bell-abbc-1500" } }, asOf: ASOF }, MOCK_CATALOGUE).quotes[0];
-    expect(ab.appliedCreditsCents).toBe(35000);
+    expect(ab.appliedCreditsCents).toBe(0);
+    expect(ab.credits).toEqual([]);
+    expect(ab.warnings.join(" ")).not.toMatch(/sign-up credit/i);
     expect(ab.termMonths).toBe(36);
     expect(ab.taxes.map((t) => t.name)).toEqual(["GST"]);
   });
