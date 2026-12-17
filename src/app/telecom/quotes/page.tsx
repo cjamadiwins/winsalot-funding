@@ -6,7 +6,7 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { requireTelecomUser } from "@/lib/telecom-auth";
 import type { ProvinceCode } from "@/lib/telecom/catalogue";
-import { parseProviderFilter } from "@/lib/telecom/config";
+import { parseProviderFilter, parseQuoteListFilter, QUOTE_LIST_FILTERS, QUOTE_LIST_MODE } from "@/lib/telecom/config";
 import { loadPromotions } from "@/lib/telecom/promotions-store";
 import { syncQuoteEmailStatuses } from "@/lib/telecom/store";
 import type { QuoteDocument } from "@/lib/telecom/quote-document";
@@ -18,7 +18,16 @@ const STATUS_STYLE: Record<string, string> = {
 };
 const OPEN = ["sent", "delivered", "opened"];
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string; lead?: string; revise?: string; ok?: string; error?: string }> }) {
+function listHref(key: string, sp: { provider?: string }, leadId?: string): string {
+  const p = new URLSearchParams();
+  if (sp.provider) p.set("provider", sp.provider);
+  if (leadId) p.set("lead", leadId);
+  if (key !== "all") p.set("show", key);
+  const qs = p.toString();
+  return `/telecom/quotes${qs ? `?${qs}` : ""}`;
+}
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string; lead?: string; revise?: string; show?: string; ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const filter = parseProviderFilter(sp.provider);
   await requireTelecomUser();
@@ -55,10 +64,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     }
   }
 
-  let q = db.from("telecom_quotes").select("id, ref, mode, province, status, sent_at, next_follow_up_on, follow_ups_done, lead_id, document, created_at").order("created_at", { ascending: false }).limit(50);
+  let q = db.from("telecom_quotes").select("id, ref, mode, province, status, sent_at, next_follow_up_on, follow_ups_done, lead_id, document, created_at").order("created_at", { ascending: false }).limit(200);
   if (lead) q = q.eq("lead_id", lead.id);
+  // The saved list has its own filter (?show=) and ignores the top-bar provider
+  // switcher, so a quotation can never be hidden by the campaign view.
+  const show = parseQuoteListFilter(sp.show);
+  if (show !== "all") q = q.eq("mode", QUOTE_LIST_MODE[show]);
   const { data: quotes } = await q;
-  const rows = (quotes ?? []).filter((r) => filter === "all" || r.mode === filter || r.mode === "compare");
+  const rows = quotes ?? [];
   return (
     <>
       <PageHeader title="Customer Quotations" subtitle="Bell, Rogers or side-by-side comparison" />
@@ -68,11 +81,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       {revise && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Revising <b>{revise.ref}</b>. Saving creates a new quotation; the original stays in the history unchanged.</p>}
       <QuoteBuilder key={revise?.id ?? lead?.id ?? "new"} initialMode={filter === "all" ? "compare" : filter} promotions={promotions} lead={lead} revise={revise} />
       <section className="mt-8 overflow-x-auto rounded-xl border bg-white">
-        <h2 className="px-4 pt-3 text-sm font-semibold">{lead ? "Quotation history for this lead" : "Saved quotations"}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+          <h2 className="text-sm font-semibold">{lead ? "Quotation history for this lead" : "Saved quotations"}</h2>
+          <nav aria-label="Filter saved quotations" className="inline-flex overflow-hidden rounded-md border text-xs">
+            {QUOTE_LIST_FILTERS.map((f) => (
+              <a key={f.key} href={listHref(f.key, sp, lead?.id)} aria-current={show === f.key ? "true" : undefined} className={`px-3 py-1.5 ${show === f.key ? "bg-slate-900 text-white" : "bg-white"}`}>{f.label}</a>
+            ))}
+          </nav>
+        </div>
         <table className="w-full text-left text-sm">
           <thead className="text-xs uppercase text-slate-500"><tr><th className="px-4 py-2">Ref</th><th className="px-4 py-2">For</th><th className="px-4 py-2">Customer</th><th className="px-4 py-2">Province</th><th className="px-4 py-2">Status</th><th className="px-4 py-2">Sent</th><th className="px-4 py-2">Follow-ups</th><th className="px-4 py-2">Actions</th></tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500">No saved quotations yet.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500">{show === "all" ? "No saved quotations yet." : "No saved quotations match this filter."}</td></tr>}
             {rows.map((r) => {
               const id = r.id as string;
               const status = r.status as string;
