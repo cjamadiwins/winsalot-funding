@@ -4,7 +4,7 @@ import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { parseProviderFilter, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireTelecomUser } from "@/lib/telecom-auth";
-import { loadProviderStats, showCount } from "@/lib/telecom/stats";
+import { loadProviderStats, showCount, statsScopeFor } from "@/lib/telecom/stats";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/lib/telecom/order";
 import { TELECOM_PIPELINE_STAGES, TELECOM_STAGE_LABELS } from "@/lib/telecom/pipeline";
 
@@ -13,13 +13,15 @@ import { TELECOM_PIPELINE_STAGES, TELECOM_STAGE_LABELS } from "@/lib/telecom/pip
 // Commission Dashboard.
 export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string }> }) {
   const filter = parseProviderFilter((await searchParams).provider);
-  await requireTelecomUser();
+  const access = await requireTelecomUser();
+  const scope = statsScopeFor(access);
   const providers = (["bell", "rogers"] as const).filter((p) => filter === "all" || filter === p);
   const db = getSupabaseAdmin();
-  const stats = Object.fromEntries(await Promise.all(providers.map(async (p) => [p, await loadProviderStats(db, p)] as const)));
+  const stats = Object.fromEntries(await Promise.all(providers.map(async (p) => [p, await loadProviderStats(db, p, scope)] as const)));
   // Order counts per tracking status (counts only; null = orders table not set up yet).
   const orderCounts = Object.fromEntries(await Promise.all(providers.map(async (p) => {
-    const { data, error } = await db.from("telecom_orders").select("status").eq("provider", p).eq("is_test", false).limit(5000);
+    const oq = db.from("telecom_orders").select("status").eq("provider", p).eq("is_test", false).limit(5000);
+    const { data, error } = await (scope ? oq.eq("submitted_by", scope.agentId) : oq);
     if (error) return [p, null] as const;
     const c: Record<string, number> = {};
     for (const r of data ?? []) c[r.status as string] = (c[r.status as string] ?? 0) + 1;

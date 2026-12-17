@@ -3,11 +3,11 @@ import PromotionBanner, { LandlineCreditBanner } from "@/components/telecom/Prom
 import { PageHeader } from "@/components/telecom/TelecomPageParts";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireTelecomUser } from "@/lib/telecom-auth";
-import { loadProviderStats } from "@/lib/telecom/stats";
+import { loadProviderStats, statsScopeFor } from "@/lib/telecom/stats";
 
 export default async function BellPage() {
-  await requireTelecomUser();
-  const stats = await loadProviderStats(getSupabaseAdmin(), "bell");
+  const access = await requireTelecomUser();
+  const stats = await loadProviderStats(getSupabaseAdmin(), "bell", statsScopeFor(access));
   return (
     <>
       <PageHeader title="Bell Business" subtitle="Provider campaign workspace" />

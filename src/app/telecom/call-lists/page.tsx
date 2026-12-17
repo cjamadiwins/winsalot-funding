@@ -3,6 +3,7 @@ import { FilterNote, PageHeader } from "@/components/telecom/TelecomPageParts";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { requireTelecomUser } from "@/lib/telecom-auth";
 import { parseProviderFilter } from "@/lib/telecom/config";
+import { statsScopeFor, type StatsScope } from "@/lib/telecom/stats";
 import type { ProviderKey } from "@/lib/telecom/catalogue";
 
 type Row = { name: string; provider: ProviderKey; leads: number | null };
@@ -10,7 +11,7 @@ type Row = { name: string; provider: ProviderKey; leads: number | null };
 // Call lists are the existing Lead Gen campaigns an admin has linked to Bell or
 // Rogers. Real lead counts only; call and DNC figures show a dash until those
 // per-campaign figures are connected.
-async function loadRows(): Promise<Row[]> {
+async function loadRows(scope: StatsScope): Promise<Row[]> {
   const db = getSupabaseAdmin();
   const { data: links, error } = await db.from("telecom_campaign_links").select("campaign_id, provider");
   if (error || !links?.length) return [];
@@ -19,7 +20,8 @@ async function loadRows(): Promise<Row[]> {
   const names = new Map((camps ?? []).map((c) => [c.id as string, c.name as string]));
   return Promise.all(
     links.map(async (l) => {
-      const { count, error: e } = await db.from("leadgen_leads").select("id", { count: "exact", head: true }).eq("campaign_id", l.campaign_id);
+      const lq = db.from("leadgen_leads").select("id", { count: "exact", head: true }).eq("campaign_id", l.campaign_id);
+      const { count, error: e } = await (scope ? lq.eq("assigned_agent_id", scope.agentId) : lq);
       return { name: names.get(l.campaign_id as string) ?? "Campaign", provider: l.provider as ProviderKey, leads: e ? null : (count ?? 0) };
     }),
   );
@@ -27,8 +29,8 @@ async function loadRows(): Promise<Row[]> {
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string }> }) {
   const filter = parseProviderFilter((await searchParams).provider);
-  await requireTelecomUser();
-  const rows = (await loadRows()).filter((r) => filter === "all" || r.provider === filter);
+  const access = await requireTelecomUser();
+  const rows = (await loadRows(statsScopeFor(access))).filter((r) => filter === "all" || r.provider === filter);
   return (
     <>
       <PageHeader title="Telecom Call Lists" subtitle="Separate from client campaign call lists" />

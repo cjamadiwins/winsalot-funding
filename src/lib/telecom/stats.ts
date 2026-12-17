@@ -24,19 +24,42 @@ export function emptyStats(): ProviderStats {
   return { leads: null, stages: {} };
 }
 
-export async function loadProviderStats(db: SupabaseClient, provider: ProviderKey): Promise<ProviderStats> {
+// Scope of a stats query. Admins see company-wide totals (no scope). An agent
+// is always scoped to their own records: quotes/referrals they created and
+// leads assigned to them.
+export type StatsScope = { agentId: string } | undefined;
+
+// Resolve the scope for a telecom access level. Fails closed: an agent with no
+// user id gets an id that matches nothing rather than company-wide totals.
+export function statsScopeFor(access: { level: "admin" | "agent"; user: { id: string } }): StatsScope {
+  return access.level === "admin" ? undefined : { agentId: access.user.id || "none" };
+}
+
+export async function loadProviderStats(db: SupabaseClient, provider: ProviderKey, scope?: StatsScope): Promise<ProviderStats> {
   const modes = [provider, "compare"];
+  const quotes = () => {
+    const q = db.from("telecom_quotes").select("id", { count: "exact", head: true }).in("mode", modes);
+    return scope ? q.eq("created_by", scope.agentId) : q;
+  };
+  const referrals = () => {
+    const q = db.from("telecom_referrals").select("id", { count: "exact", head: true }).eq("provider", provider).in("status", ["sent", "partner_responded"]);
+    return scope ? q.eq("created_by", scope.agentId) : q;
+  };
   const [sent, accepted, submitted, links] = await Promise.all([
-    count(db.from("telecom_quotes").select("id", { count: "exact", head: true }).in("mode", modes).in("status", ["sent", "delivered", "opened", "accepted"])),
-    count(db.from("telecom_quotes").select("id", { count: "exact", head: true }).in("mode", modes).eq("status", "accepted")),
-    count(db.from("telecom_referrals").select("id", { count: "exact", head: true }).eq("provider", provider).in("status", ["sent", "partner_responded"])),
+    count(quotes().in("status", ["sent", "delivered", "opened", "accepted"])),
+    count(quotes().eq("status", "accepted")),
+    count(referrals()),
     db.from("telecom_campaign_links").select("campaign_id").eq("provider", provider),
   ]);
   let leads: number | null = 0;
   if (links.error) leads = null;
   else {
     const ids = (links.data ?? []).map((r: { campaign_id: string }) => r.campaign_id);
-    leads = ids.length ? await count(db.from("leadgen_leads").select("id", { count: "exact", head: true }).in("campaign_id", ids)) : 0;
+    if (!ids.length) leads = 0;
+    else {
+      const q = db.from("leadgen_leads").select("id", { count: "exact", head: true }).in("campaign_id", ids);
+      leads = await count(scope ? q.eq("assigned_agent_id", scope.agentId) : q);
+    }
   }
   return {
     leads,
