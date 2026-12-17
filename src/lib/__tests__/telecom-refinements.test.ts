@@ -156,3 +156,19 @@ describe("package ordering (single display order)", () => {
 function pos0(p: number[]): boolean {
   return p.every((x) => x >= 0);
 }
+
+describe("British Columbia tax (GST 5% + PST 7%)", () => {
+  it("is confirmed at 12% total and applies to Bell and Rogers quotes; Quebec stays on standby", () => {
+    const bc = MOCK_CATALOGUE.taxRates.find((t) => t.province === "BC")!;
+    expect(bc.confirmed).toBe(true);
+    expect(bc.components).toEqual([{ name: "GST", rateBps: 500 }, { name: "PST", rateBps: 700 }]);
+    expect(MOCK_CATALOGUE.taxRates.find((t) => t.province === "QC")!.confirmed).toBe(false);
+    expect(MOCK_CATALOGUE.settings.standbyProvinces).toEqual(["QC"]);
+    const r = buildQuote({ province: "BC", mode: "rogers", asOf: ASOF, selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 1 }] } } }, MOCK_CATALOGUE);
+    expect(r.issuable).toBe(true);
+    const q = r.quotes[0];
+    expect(q.taxes.map((t) => t.name)).toEqual(["GST", "PST"]);
+    expect(q.taxCents).toBe(Math.round(q.subtotalCents * 0.12));
+    expect(buildQuote({ province: "QC", mode: "bell", asOf: ASOF, selections: {} }, MOCK_CATALOGUE).issuable).toBe(false);
+  });
+});

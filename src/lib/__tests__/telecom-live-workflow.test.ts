@@ -452,10 +452,13 @@ describe("provinces", () => {
     expect(ab.providers[0].monthlyTotal).toBe("$78.75");
     expect(ab.isPreview).toBe(false);
   });
-  it("British Columbia stays a preview until its tax rates are verified", () => {
+  it("British Columbia is quotable and emailable with GST 5% + PST 7% (12%)", () => {
     const bc = mkDoc("BC", "bell", { bell: { internetId: "bell-abbc-1500" } });
-    expect(bc.isPreview).toBe(true);
-    expect(canEmailQuoteForTest(bc)).toBe(false);
+    expect(bc.isPreview).toBe(false);
+    expect(canEmailQuoteForTest(bc)).toBe(true);
+    const p = bc.providers[0];
+    expect(p.taxes.map((t) => t.name)).toEqual(["GST", "PST"]);
+    expect([p.subtotal, p.taxes[0].amount, p.taxes[1].amount, p.monthlyTotal]).toEqual(["$75.00", "$3.75", "$5.25", "$84.00"]);
   });
   it("Rogers is offered only where its pricing and availability are confirmed (Ontario internet)", () => {
     expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", "ON", "2026-12-17")).toBe(true);
