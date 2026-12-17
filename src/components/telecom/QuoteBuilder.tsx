@@ -7,8 +7,8 @@ import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotablePro
 import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
 import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
-import { ALTERNATIVES_NOTE } from "@/lib/telecom/quote-document";
-import { applicablePromotions, oneTimeCreditText, promotionNotice, type Promotion } from "@/lib/telecom/promotions";
+import { ALTERNATIVES_NOTE, BILL_CREDIT_NOT_DEDUCTED_NOTE } from "@/lib/telecom/quote-document";
+import { applicablePromotions, oneTimeBillCreditText, oneTimeCreditText, type Promotion } from "@/lib/telecom/promotions";
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteCustomer } from "@/lib/telecom/quote-document";
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -225,13 +225,10 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
               <div className="px-4 pt-3">
                 <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />
                 {p === "bell" && landline.some((l) => l.signupCreditCents && l.creditConfirmed) && <LandlineCreditBanner />}
-                {applicablePromotions(promotions, { provider: p, province, internetId: sel[p].internetIds?.[0], asOf: TODAY }).map(promotionNotice).map((n) => (
-                  <p key={n.id} className="mb-2 text-xs font-semibold" style={{ color: accent }}>{n.detail} (applies to options that include internet)</p>
-                ))}
               </div>
               <div className="space-y-3 px-4 pb-4">
                 {providerQuotes.length > 1 && <p className="rounded bg-slate-100 p-2 text-xs font-medium">{ALTERNATIVES_NOTE}</p>}
-                {providerQuotes.map((quote, idx) => <OptionCard key={idx} quote={quote} index={idx + 1} count={providerQuotes.length} />)}
+                {providerQuotes.map((quote, idx) => <OptionCard key={idx} quote={quote} index={idx + 1} count={providerQuotes.length} promotions={promotions} province={province} />)}
               </div>
             </section>
           );
@@ -291,7 +288,9 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
   );
 }
 
-function OptionCard({ quote, index, count }: { quote: ProviderQuote; index: number; count: number }) {
+function OptionCard({ quote, index, count, promotions, province }: { quote: ProviderQuote; index: number; count: number; promotions: Promotion[]; province: ProvinceCode }) {
+  // Provider promotions (Rogers CA$600) use the same one-time credit box as the Bell credits.
+  const promoCredits = applicablePromotions(promotions, { provider: quote.provider, province, internetId: quote.internetId, asOf: TODAY }).map((pr) => oneTimeBillCreditText(pr.amountCents));
   return (
     <div className="border-t pt-3">
       {count > 1 && <div className="mb-1 text-xs font-bold">Option {index} of {count}{quote.optionLabel ? ` - ${quote.optionLabel}` : ""}</div>}
@@ -329,11 +328,17 @@ function OptionCard({ quote, index, count }: { quote: ProviderQuote; index: numb
           })}
         </div>
       )}
+      {promoCredits.map((t) => (
+        <div key={t} className="mt-2 rounded-md border-2 border-emerald-600 bg-emerald-50 p-2 text-xs" data-bill-credit="internet">
+          <div className="text-sm font-bold text-emerald-700">{t}</div>
+          <div className="text-emerald-900">{BILL_CREDIT_NOT_DEDUCTED_NOTE}</div>
+        </div>
+      ))}
       {quote.credits.map((c) =>
-        c.kind === "landline" && c.applied ? (
-          <div key={c.label} className="mt-2 rounded-md border-2 border-emerald-600 bg-emerald-50 p-2 text-xs" data-bill-credit="landline">
+        (c.kind === "landline" || c.kind === "internet") && c.applied ? (
+          <div key={c.label} className="mt-2 rounded-md border-2 border-emerald-600 bg-emerald-50 p-2 text-xs" data-bill-credit={c.kind}>
             <div className="text-sm font-bold text-emerald-700">{oneTimeCreditText(c.cents)}</div>
-            <div className="text-emerald-900">Not deducted from the monthly price.</div>
+            <div className="text-emerald-900">{BILL_CREDIT_NOT_DEDUCTED_NOTE}</div>
           </div>
         ) : (
           <div key={c.label} className="text-xs text-slate-600">{c.applied ? "Credit" : "Credit not applied"}: {c.label} {formatCents(c.cents)}{c.reason ? ` (${c.reason})` : ""}</div>

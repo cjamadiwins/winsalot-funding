@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { MOCK_CATALOGUE } from "../telecom/catalogue";
+import { TELECOM_BRAND_LINES, TELECOM_PHONE_HREF } from "../telecom/config";
+import { buildOrderConfirmationHtml, buildOrderConfirmationText } from "../telecom/order";
+import { DEFAULT_PROMOTIONS } from "../telecom/promotions";
+import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, BILL_CREDIT_NOT_DEDUCTED_NOTE } from "../telecom/quote-document";
+import type { ProviderSelection, QuoteMode } from "../telecom/quote-engine";
+import { renderQuotePdf } from "../telecom/quote-pdf";
+
+const ASOF = "2026-12-17";
+const cust = { businessName: "Test Co", contactName: "Pat Tester", email: "pat@test.invalid", phone: "", serviceAddress: "1 Test St", city: "Toronto" };
+type P = "ON" | "AB" | "BC";
+const mk = (province: P, mode: QuoteMode, selections: { bell?: ProviderSelection; rogers?: ProviderSelection }) => ({
+  ...buildQuoteDocument({ ref: "WQ-2026-000010", issuedOn: ASOF, validityDays: 30, customer: cust, input: { province, mode, selections, asOf: ASOF }, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS }),
+  isPreview: false, previewReason: null,
+});
+const BELL_NET = "CA$350.00 one-time bill credit applied to your second invoice";
+const ROGERS_NET = "CA$600.00 one-time bill credit applied to your bill";
+const LANDLINE = "CA$150.00 one-time bill credit applied to your second invoice";
+const bellId = (p: P) => (p === "ON" ? "bell-on-1000" : "bell-abbc-1500");
+const BOX = (t: string) => new RegExp(`border:2px solid #15803d[^>]*><div style="font-size:14px;font-weight:bold;color:#15803d">${t.replace(/[$.]/g, "\\$&")}</div><div style="font-size:12px;color:#14532d;margin-top:2px">${BILL_CREDIT_NOT_DEDUCTED_NOTE.replace(/[;.]/g, "\\$&")}</div>`);
+
+describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-time credit box (%s)", (prov) => {
+  it("Bell $350 and Rogers $600: same box, once, before the contract term, never in the monthly price", async () => {
+    const d = mk(prov, "compare", { bell: { internetId: bellId(prov) }, rogers: { internetId: "rogers-1500-fttb" } });
+    const [bell, rogers] = d.providers;
+    expect(bell.billCredits).toEqual([{ text: BELL_NET, note: BILL_CREDIT_NOT_DEDUCTED_NOTE }]);
+    expect(rogers.billCredits).toEqual([{ text: ROGERS_NET, note: BILL_CREDIT_NOT_DEDUCTED_NOTE }]);
+    for (const p of d.providers) {
+      expect(p.internetRows.some((r) => r.label === "Promotional credit")).toBe(false);
+      expect(p.promotions).toEqual([]);
+      expect(p.benefits?.items).toHaveLength(2);
+    }
+    const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
+    expect(html).toMatch(BOX(BELL_NET));
+    expect(html).toMatch(BOX(ROGERS_NET));
+    expect(html.split(BELL_NET)).toHaveLength(2); // exactly once
+    expect(html.split(ROGERS_NET)).toHaveLength(2);
+    // credit box sits after the pricing/features and before the contract term line
+    for (const card of html.split('<div style="border:1px solid #e2e8f0').slice(1)) {
+      expect(card.indexOf("Monthly total (after tax)")).toBeLessThan(card.indexOf("#ecfdf5;border:2px solid #15803d"));
+      expect(card.indexOf("#ecfdf5;border:2px solid #15803d")).toBeLessThan(card.indexOf("36-month term"));
+    }
+    const text = buildQuoteEmailText(d, "A").body;
+    expect(text).toContain(BELL_NET);
+    expect(text).toContain(ROGERS_NET);
+    expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
+    // the credit never reduces the monthly price
+    const plain = mk(prov, "bell", { bell: { internetId: bellId(prov) } }).providers[0];
+    expect(plain.monthlyTotal).toBe(bell.monthlyTotal);
+  }, 30000);
+  it("combined Bell internet + landline shows both boxes; the landline credit is unchanged", () => {
+    const d = mk(prov, "bell", { bell: { internetId: bellId(prov), landlineQty: 1, layout: "combined" } });
+    expect(d.providers[0].billCredits?.map((c) => c.text)).toEqual([BELL_NET, LANDLINE]);
+    const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
+    expect(html).toMatch(BOX(LANDLINE));
+    expect(html).toMatch(BOX(BELL_NET));
+  });
+  it("separate options: each option carries only its own credit", () => {
+    const d = mk(prov, "bell", { bell: { internetIds: [bellId(prov)], landlineQty: 1, layout: "separate" } });
+    expect(d.providers.map((p) => (p.billCredits ?? []).map((c) => c.text))).toEqual([[BELL_NET], [LANDLINE]]);
+  });
+});
+
+describe("business phone in the signature", () => {
+  it("is exactly: company, tagline, Tel, prepared-on-behalf", () => {
+    expect([...TELECOM_BRAND_LINES]).toEqual([
+      "Winsalot Corp.", "Business Telecommunications Solutions", "Tel: 647-300-1270",
+      "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
+    ]);
+    expect(TELECOM_PHONE_HREF).toBe("tel:+16473001270");
+  });
+  it("quote emails: plain text has the line, HTML has a tap-to-call link; PDF renders", async () => {
+    const d = mk("AB", "bell", { bell: { internetId: "bell-abbc-1500" } });
+    expect(buildQuoteEmailText(d, "A").body).toContain("Business Telecommunications Solutions\nTel: 647-300-1270\nPrepared on behalf");
+    const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
+    expect(html).toContain('Tel: <a href="tel:+16473001270"');
+    expect(html).toContain(">647-300-1270</a><br>Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+    expect(html.split("Winsalot Corp.").length).toBeLessThanOrEqual(4);
+    expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
+  }, 30000);
+  it("order acknowledgement: same signature with a clickable number, Winsalot Corp. once in the sign-off", () => {
+    const data = { ref: "ORD-2026-000007", provider: "bell" as const, customerName: "Pat Tester", legalBusinessName: "Test Bakery Ltd.", serviceSummary: "Bell Business Internet", serviceAddress: "1 Test St" };
+    const t = buildOrderConfirmationText(data).body;
+    const h = buildOrderConfirmationHtml(data, { siteUrl: "https://x.test" });
+    expect(t).toContain("Best regards,\nWinsalot Corp.\nBusiness Telecommunications Solutions\nTel: 647-300-1270\nPrepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+    expect(h).toContain("Best regards,<br>Winsalot Corp.<br>Business Telecommunications Solutions<br>Tel: <a href=\"tel:+16473001270\"");
+  });
+});

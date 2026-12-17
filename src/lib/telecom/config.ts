@@ -94,11 +94,16 @@ export const TELECOM_INTERNET_BENEFITS = {
 
 // Standard branding block for every customer-facing Bell and Rogers telecom
 // email and quotation (HTML email, plain-text email and PDF). Line 0 is the
-// company name, line 1 the tagline, line 2 the preparation statement. Never
+// company name, line 1 the tagline, line 2 the business phone (clickable in
+// HTML and PDF), line 3 the preparation statement. Never
 // paired with an "authorized dealer / reseller" claim.
+export const TELECOM_PHONE_DISPLAY = "647-300-1270";
+export const TELECOM_PHONE_HREF = "tel:+16473001270";
+export const TELECOM_PHONE_LINE = `Tel: ${TELECOM_PHONE_DISPLAY}`;
 export const TELECOM_BRAND_LINES = [
   "Winsalot Corp.",
   "Business Telecommunications Solutions",
+  TELECOM_PHONE_LINE,
   "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
 ] as const;
 
@@ -161,4 +166,11 @@ export const QUOTE_LIST_MODE: Record<Exclude<QuoteListFilter, "all">, "bell" | "
 export function parseQuoteListFilter(value: string | string[] | undefined | null): QuoteListFilter {
   const v = Array.isArray(value) ? value[0] : value;
   return v === "bell" || v === "rogers" || v === "both" ? v : "all";
+}
+
+// HTML for brand/signature lines: escaped, with the phone number as a tap-to-call link.
+export function brandLinesHtml(lines: readonly string[], esc: (v: string) => string): string {
+  return lines
+    .map((l) => (l === TELECOM_PHONE_LINE ? `Tel: <a href="${TELECOM_PHONE_HREF}" style="color:inherit;text-decoration:underline">${esc(TELECOM_PHONE_DISPLAY)}</a>` : esc(l)))
+    .join("<br>");
 }

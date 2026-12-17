@@ -18,10 +18,11 @@ const doc = (mode: QuoteMode, selections: { bell?: ProviderSelection; rogers?: P
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 describe("standard Winsalot branding", () => {
-  it("is exactly the three approved lines", () => {
+  it("is exactly the four approved lines", () => {
     expect([...TELECOM_BRAND_LINES]).toEqual([
       "Winsalot Corp.",
       "Business Telecommunications Solutions",
+      "Tel: 647-300-1270",
       "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
     ]);
   });
@@ -41,7 +42,7 @@ describe("standard Winsalot branding", () => {
     const html = buildQuoteEmailHtml(frozen, "A", { siteUrl: "https://x.test" });
     for (const out of [text, html]) {
       expect(out).toContain("Business Telecommunications Solutions");
-      expect(out).toContain(TELECOM_BRAND_LINES[2]);
+      expect(out).toContain(TELECOM_BRAND_LINES[3]);
       expect(out).not.toContain("Sales Partner");
     }
     expect((await renderQuotePdf(frozen)).subarray(0, 4).toString()).toBe("%PDF");
@@ -125,7 +126,7 @@ describe("Bell Business Landline", () => {
     expect(buildQuoteEmailText(d, "A").body).toContain("CA$150.00 one-time bill credit applied to your second invoice");
     for (const f of ["Call Display", "Call Waiting", "Call Forwarding", "Voicemail"]) expect(html).toContain(f);
     expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
-    expect(read("src/components/telecom/QuoteBuilder.tsx")).toMatch(/border-emerald-600 bg-emerald-50[^"]*" data-bill-credit="landline"/);
+    expect(read("src/components/telecom/QuoteBuilder.tsx")).toMatch(/border-emerald-600 bg-emerald-50[^"]*" data-bill-credit=\{c\.kind\}/);
     expect(read("src/components/telecom/PromotionBanner.tsx")).toMatch(/LandlineCreditBanner/);
   }, 30000);
   it("leaves internet pricing and the $350 internet credit untouched", () => {
