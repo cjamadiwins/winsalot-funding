@@ -36,8 +36,8 @@ export const DEFAULT_PROMOTIONS: Promotion[] = [
     planIds: [],
     startsOn: null,
     expiresOn: null,
-    eligibility: "Eligibility, applicable plans and the date the credit appears on the bill are set by Rogers and must be confirmed by Rogers before the customer is told they qualify.",
-    eligibilityConfirmed: false,
+    eligibility: "Rogers CA$600 bill credit eligibility confirmed for Rogers Business Internet nationwide: Ontario, Alberta, British Columbia, Saskatchewan and Manitoba. Final approval and billing remain subject to Rogers.",
+    eligibilityConfirmed: true,
     active: true,
   },
 ];
