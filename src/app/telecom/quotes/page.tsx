@@ -104,7 +104,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               return (
                 <tr key={id} className="border-t align-top">
                   <td className="px-4 py-2 font-mono text-xs">{r.ref as string}{revisionOf ? <span className="block text-[10px] text-slate-500">revises {revisionOf}</span> : null}</td>
-                  <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers" | "telus"} size="sm" />}</td>
+                  <td className="px-4 py-2">{r.mode === "compare" ? <span className="flex gap-1"><ProviderLogo provider="bell" size="sm" /><ProviderLogo provider="rogers" size="sm" /></span> : <ProviderLogo provider={r.mode as "bell" | "rogers" | "telus"} size="sm" xfinity={(r.document as { request?: { addressType?: string } }).request?.addressType === "residential"} />}</td>
                   <td className="px-4 py-2">{(r.document as { customer: { businessName: string } }).customer.businessName}</td>
                   <td className="px-4 py-2">{r.province as string}</td>
                   <td className="px-4 py-2"><span className={`rounded px-1.5 py-0.5 text-xs capitalize ${STATUS_STYLE[status] ?? ""}`}>{status}</span></td>

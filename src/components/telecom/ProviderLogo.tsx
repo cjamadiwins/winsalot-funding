@@ -1,4 +1,4 @@
-import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELECOM_PROVIDERS, type TelecomProviderKey } from "@/lib/telecom/config";
+import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELECOM_PROVIDERS, type TelecomProviderKey } from "@/lib/telecom/config";
 
 // Single provider-identity component used everywhere a provider appears
 // (campaign cards, call lists, lead profiles, pricing tables, quotes, sales
@@ -9,11 +9,24 @@ export default function ProviderLogo({
   provider,
   size = "md",
   showName = false,
+  xfinity = false,
 }: {
   provider: TelecomProviderKey;
   size?: "sm" | "md" | "lg";
   showName?: boolean;
+  // Rogers residential internet (AB/BC): the Rogers Xfinity logo and service name.
+  xfinity?: boolean;
 }) {
+  if (xfinity && provider === "rogers") {
+    const hx = size === "sm" ? 36 : size === "lg" ? 72 : 56;
+    return (
+      <span className="inline-flex items-center gap-2" data-provider="rogers" data-brand="xfinity">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={ROGERS_XFINITY_LOGO_ASSET} alt={ROGERS_XFINITY_NAME} width={Math.round(hx * ROGERS_XFINITY_LOGO_ASPECT)} height={hx} style={{ height: hx, width: "auto" }} className="rounded bg-white object-contain ring-1 ring-slate-200" loading="lazy" />
+        {showName && <span className="text-sm font-semibold text-slate-800">{ROGERS_XFINITY_NAME}</span>}
+      </span>
+    );
+  }
   const p = TELECOM_PROVIDERS[provider];
   const asset = TELECOM_LOGO_ASSETS[provider];
   const px = size === "sm" ? 20 : size === "lg" ? 40 : 28; // same height for both providers

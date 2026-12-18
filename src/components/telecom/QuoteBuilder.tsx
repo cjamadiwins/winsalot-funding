@@ -6,7 +6,7 @@ import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
 import { ServiceAvailabilityButton, TelusAvailabilityButtons, TelusFibreAvailabilityButton } from "./ServiceAvailabilityChecker";
 import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, rogersWestId, ROGERS_WEST_PROVINCES, XFINITY_PROVINCES, type AddressType, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
-import { ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS, TELUS_GREEN, TELUS_RESIDENTIAL_NOTICE } from "@/lib/telecom/config";
+import { ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_NOTICE, TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS, TELUS_GREEN, TELUS_RESIDENTIAL_NOTICE } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
 import { ALTERNATIVES_NOTE, BILL_CREDIT_NOT_DEDUCTED_NOTE, ROGERS_BUNDLE_NOTICE } from "@/lib/telecom/quote-document";
 import { applicablePromotions, oneTimeBillCreditText, oneTimeCreditText, type Promotion } from "@/lib/telecom/promotions";
@@ -222,7 +222,7 @@ export default function QuoteBuilder({ initialMode = "compare", initialAddressTy
             // so headings, controls, banners and previews start at identical positions.
             <section key={p} className={`rounded-xl border bg-white text-sm ${providers.length === 2 ? "max-lg:mb-0 lg:row-span-5 lg:grid lg:grid-rows-subgrid" : ""}`} style={{ borderColor: accent }} data-provider-card={p}>
               <div className="px-4 py-3" style={{ backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
-                <ProviderLogo provider={p} showName />{xfinityP && <span className="ml-2 text-sm font-semibold" style={{ color: accent }}>{ROGERS_XFINITY_NAME}</span>}
+                <ProviderLogo provider={p} showName xfinity={xfinityP} />
               </div>
               <div className="space-y-3 px-4 pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

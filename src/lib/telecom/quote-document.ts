@@ -4,7 +4,7 @@
 // run against the catalogue - never from client-supplied numbers.
 import { formatCents, itemsFor, type AddressType, type Catalogue, type PlanFeature, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type ProviderQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
-import { brandLinesHtml, ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELECOM_BRAND_LINES, TELUS_BRAND_LINES, TELUS_GREEN, TELUS_NOT_AUTHORIZED_NOTICE, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
+import { brandLinesHtml, ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELECOM_BRAND_LINES, TELUS_BRAND_LINES, TELUS_GREEN, TELUS_NOT_AUTHORIZED_NOTICE, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
 import { applicablePromotions, creditText, oneTimeBillCreditText, oneTimeCreditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
@@ -44,6 +44,8 @@ export type QuoteDocProvider = {
   bundleNotice?: string;
   // Rogers Xfinity Residential: residential-address / eligibility notice.
   residentialNotice?: string;
+  // Branding: "xfinity" = Rogers Xfinity logo (residential internet, AB/BC only).
+  brand?: "xfinity";
   optionLabel?: string;
   optionIndex?: number; // 1-based within this provider
   optionCount?: number; // options for this provider
@@ -241,7 +243,7 @@ export function buildQuoteDocument(args: {
       ...(billCredits.length ? { billCredits } : {}),
       ...(benefits ? { benefits } : {}),
       ...(internet?.pricingType === "bundled" ? { bundleNotice: ROGERS_BUNDLE_NOTICE } : {}),
-      ...(internet?.line === "xfinity" ? { residentialNotice: `${ROGERS_XFINITY_NOTICE} ${ROGERS_XFINITY_CROSS_SELL_NOTE}` } : {}),
+      ...(internet?.line === "xfinity" ? { brand: "xfinity" as const, residentialNotice: `${ROGERS_XFINITY_NOTICE} ${ROGERS_XFINITY_CROSS_SELL_NOTE}` } : {}),
       optionLabel: q.optionLabel,
       optionIndex,
       optionCount,
@@ -397,7 +399,7 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
       const priceRows = `<tr><td style="padding-top:6px;color:#475569">Monthly price (before tax)</td><td style="padding-top:6px;text-align:right">${esc(p.subtotal)}</td></tr>${p.taxes.map((t) => `<tr><td style="padding:2px 0;color:#475569">${esc(t.name)}</td><td style="padding:2px 0;text-align:right">${esc(t.amount)}</td></tr>`).join("")}`;
       const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("") + priceRows;
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
-<img src="${site}${TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.provider === "telus" ? "TELUS" : p.providerName)}" height="32" style="height:32px;width:auto;max-width:100%;display:block;margin-bottom:8px;background:#ffffff;border:0">${p.provider === "telus" ? `<div style="height:3px;background:${TELUS_GREEN};margin:-2px 0 8px"></div>` : ""}
+<img src="${site}${p.brand === "xfinity" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.provider === "telus" ? "TELUS" : p.providerName)}" height="${p.brand === "xfinity" ? 64 : 32}" style="height:${p.brand === "xfinity" ? 64 : 32}px;width:auto;max-width:100%;display:block;margin-bottom:8px;background:#ffffff;border:0">${p.provider === "telus" ? `<div style="height:3px;background:${TELUS_GREEN};margin:-2px 0 8px"></div>` : ""}
 ${p.residentialNotice ? `<div style="font-size:15px;font-weight:bold;color:${meta.accent};margin-bottom:6px">${esc(p.providerName)}</div>` : ""}
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (after tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
