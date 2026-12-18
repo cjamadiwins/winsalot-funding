@@ -3,7 +3,7 @@
 import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import { submitOrderAction } from "@/app/telecom/order-actions";
-import { validateOrderForm, cleanOrderForm, ORDER_ACK_DISCLAIMER, providerLabel, snapshotFromQuote, type OrderFormInput } from "@/lib/telecom/order";
+import { validateOrderForm, cleanOrderForm, ORDER_ACK_DISCLAIMER, providerLabel, serviceLabel, snapshotFromQuote, type OrderFormInput } from "@/lib/telecom/order";
 import type { ProviderKey } from "@/lib/telecom/catalogue";
 import type { QuoteDocument } from "@/lib/telecom/quote-document";
 
@@ -34,10 +34,12 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
   const set = <K extends keyof OrderFormInput>(k: K, v: OrderFormInput[K]) => setForm((f) => ({ ...f, [k]: v }));
   const options = doc.providers.filter((p) => p.provider === form.provider);
   const snapshot = snapshotFromQuote(doc, form.provider, form.optionIndex);
+  // Rogers Xfinity Residential Internet: read from the frozen quotation (the server re-reads it too).
+  const residential = snapshot?.residential === true;
 
   function review() {
     const clean = cleanOrderForm(form);
-    const errs = validateOrderForm(clean);
+    const errs = validateOrderForm(clean, residential);
     if (clean.province !== doc.province) errs.push(`The province must match the quotation (${doc.province}).`);
     if (!snapshot) errs.push("Choose a valid option from the quotation.");
     setErrors(errs);
@@ -87,16 +89,16 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
   if (step === "review") {
     return (
       <section className="space-y-4 rounded-xl border bg-white p-4" aria-label="Review order">
-        <div className="flex items-center gap-3"><ProviderLogo provider={form.provider} showName /><h2 className="text-base font-semibold">Review your order</h2></div>
+        <div className="flex items-center gap-3"><ProviderLogo provider={form.provider} showName xfinity={residential} /><h2 className="text-base font-semibold">Review your order</h2></div>
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Check every detail. Submitting enters the order and sends three emails: an <b>order acknowledgement</b> to the customer, the complete order to Sarsh Solutions (who will send the customer their service agreement) and a notice to the Winsalot administrator. {ORDER_ACK_DISCLAIMER}</p>
         {isAdmin && testMode && <p className="rounded-lg border-2 border-amber-500 bg-amber-100 p-3 text-sm font-semibold text-amber-900">TEST ORDER: nothing will be sent to Sarsh Solutions.</p>}
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
           {[
-            ["Owner's full name", form.ownerName], ["Legal business name", form.legalBusinessName], ["Customer email", form.customerEmail], ["Contact number", form.contactNumber],
+            ["Owner's full name", form.ownerName], ...(residential ? [] : [["Legal business name", form.legalBusinessName]]), ["Customer email", form.customerEmail], ["Contact number", form.contactNumber],
             ["Service address", `${form.serviceAddress}${form.unitOrFloor ? `, Unit/Floor ${form.unitOrFloor}` : ""}`],
-            ["Business address", form.businessAddressSame ? "Same as service address" : form.businessAddress],
+            ...(residential ? [] : [["Business address", form.businessAddressSame ? "Same as service address" : form.businessAddress]]),
             ["Site contact", `${form.siteContactName} (${form.siteContactNumber})`], ["Province / postal code", `${PROVINCE_NAMES[form.province] ?? form.province} ${form.postalCode}`],
-            ["Service provider", providerLabel(form.provider)], ["Additional notes", form.notes || "None"],
+            ["Service provider", serviceLabel(form.provider, residential)], ["Additional notes", form.notes || "None"],
           ].map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
         {snapshot && (
@@ -124,13 +126,13 @@ export default function OrderForm({ quoteId, document: doc, provider: initialPro
       <p className="text-xs text-slate-600">Details are filled in from quotation <b>{doc.ref}</b>. Fields marked * are required.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {field("Owner's full name", "ownerName")}
-        {field("Legal business name", "legalBusinessName")}
+        {field(residential ? "Business name (optional)" : "Legal business name", "legalBusinessName", { required: !residential })}
         {field("Customer email address", "customerEmail", { type: "email" })}
         {field("Contact number", "contactNumber", { type: "tel" })}
         {field("Service address", "serviceAddress")}
         {field("Unit or floor number (if applicable)", "unitOrFloor", { required: false })}
-        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={form.businessAddressSame} onChange={(e) => set("businessAddressSame", e.target.checked)} />Business address is the same as service address</label>
-        {!form.businessAddressSame && <div className="sm:col-span-2">{field("Business address", "businessAddress")}</div>}
+        {!residential && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={form.businessAddressSame} onChange={(e) => set("businessAddressSame", e.target.checked)} />Business address is the same as service address</label>}
+        {!residential && !form.businessAddressSame && <div className="sm:col-span-2">{field("Business address", "businessAddress")}</div>}
         {field("Site contact name", "siteContactName")}
         {field("Site contact number", "siteContactNumber", { type: "tel" })}
         <label className="text-sm">

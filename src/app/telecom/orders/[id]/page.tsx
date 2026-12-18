@@ -40,14 +40,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const adminLabel = o.admin_notified_at ? emailDeliveryLabel(adminMail ?? { status: "sent" }) : "Not sent";
   const sentToPartner = !isTest && !!o.forwarded_at && !canResendEmail(partnerLabel);
   const rows: [string, string][] = [
-    ["Owner's full name", d.ownerName], ["Legal business name", d.legalBusinessName], ["Customer email", d.customerEmail], ["Contact number", d.contactNumber],
-    ["Service address", `${d.serviceAddress}${d.unitOrFloor ? `, Unit/Floor ${d.unitOrFloor}` : ""}`], ["Business address", d.businessAddressSame ? "Same as service address" : d.businessAddress],
+    ["Owner's full name", d.ownerName], ...(s.residential ? [] : [["Legal business name", d.legalBusinessName] as [string, string]]), ["Customer email", d.customerEmail], ["Contact number", d.contactNumber],
+    ["Service address", `${d.serviceAddress}${d.unitOrFloor ? `, Unit/Floor ${d.unitOrFloor}` : ""}`], ...(s.residential ? [] : [["Business address", d.businessAddressSame ? "Same as service address" : d.businessAddress] as [string, string]]),
     ["Site contact", `${d.siteContactName} (${d.siteContactNumber})`], ["Province / postal code", `${d.province} ${d.postalCode}`], ["Additional notes", d.notes || "None"],
   ];
   return (
     <>
       <PageHeader title={`Order ${o.ref}`} subtitle={`Submitted ${(o.submitted_at as string).slice(0, 10)} by ${(user?.full_name as string) || (user?.email as string) || "agent"} · quotation ${s.quoteRef}`}>
-        <span className="flex items-center gap-3"><ProviderLogo provider={provider} showName /><span className={`rounded px-2 py-1 text-xs font-semibold ${ORDER_STATUS_STYLE[status]}`}>{ORDER_STATUS_LABELS[status]}</span>{isTest && <span className="rounded bg-amber-200 px-2 py-1 text-xs font-bold text-amber-900">TEST ORDER</span>}</span>
+        <span className="flex items-center gap-3"><ProviderLogo provider={provider} showName xfinity={s.residential === true} /><span className={`rounded px-2 py-1 text-xs font-semibold ${ORDER_STATUS_STYLE[status]}`}>{ORDER_STATUS_LABELS[status]}</span>{isTest && <span className="rounded bg-amber-200 px-2 py-1 text-xs font-bold text-amber-900">TEST ORDER</span>}</span>
       </PageHeader>
       <Notice ok={sp.ok} error={sp.error} />
       <div data-sarsh-status className={`mb-4 rounded-lg border-2 p-3 text-sm font-semibold ${isTest ? "border-amber-500 bg-amber-50 text-amber-900" : sentToPartner ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-amber-500 bg-amber-50 text-amber-900"}`}>

@@ -45,8 +45,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               return (
                 <tr key={r.id as string} className="border-t align-top">
                   <td className="px-4 py-2 font-mono text-xs"><a href={`/telecom/orders/${r.id}`} className="font-semibold text-blue-800 underline">{r.ref as string}</a>{r.is_test ? <span className="ml-1 rounded bg-amber-200 px-1 text-[10px] font-bold text-amber-900">TEST</span> : null}</td>
-                  <td className="px-4 py-2"><ProviderLogo provider={r.provider as "bell" | "rogers" | "telus"} size="sm" /></td>
-                  <td className="px-4 py-2">{(r.details as { legalBusinessName: string }).legalBusinessName}</td>
+                  <td className="px-4 py-2"><ProviderLogo provider={r.provider as "bell" | "rogers" | "telus"} size="sm" xfinity={(r.snapshot as OrderSnapshot).residential === true} /></td>
+                  <td className="px-4 py-2">{(r.details as { legalBusinessName: string; ownerName: string }).legalBusinessName || (r.details as { ownerName: string }).ownerName}</td>
                   <td className="px-4 py-2 text-xs">{(r.snapshot as OrderSnapshot).serviceSummary}</td>
                   <td className="px-4 py-2"><span className={`rounded px-1.5 py-0.5 text-xs ${ORDER_STATUS_STYLE[status]}`}>{ORDER_STATUS_LABELS[status]}</span></td>
                   <td className="px-4 py-2 text-xs tabular-nums">{(r.submitted_at as string).slice(0, 10)}<span className="block text-slate-500">{names.get(r.submitted_by as string) ?? ""}</span></td>
