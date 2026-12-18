@@ -43,7 +43,7 @@ describe("telecom_promotions", () => {
     const rows = (await db.query<Record<string, unknown>>("select * from telecom_promotions")).rows;
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ amount_cents: 60000, eligibility_confirmed: false, active: true, plan_ids: [], starts_on: null, expires_on: null });
-    expect(mapPromotionRow(rows[0])).toMatchObject({ ...DEFAULT_PROMOTIONS[0], provinces: ["ON", "AB", "BC"] });
+    expect(mapPromotionRow(rows[0])).toMatchObject({ ...DEFAULT_PROMOTIONS[0], provinces: ["ON", "AB", "BC"], eligibilityConfirmed: false, eligibility: expect.any(String) });
     await db.exec(sql("20261217030000_telecom_rogers_credit_ab_bc.sql")); // idempotent
     expect((await db.query<{ provinces: string[] }>("select provinces from telecom_promotions")).rows[0].provinces).toEqual(["ON", "AB", "BC"]);
   });
@@ -57,7 +57,7 @@ describe("telecom_promotions", () => {
   it("migration 8 adds Saskatchewan and Manitoba, matches the code default, is idempotent and respects admin edits", async () => {
     await db.exec(sql("20261217060000_telecom_saskatchewan_manitoba.sql"));
     const rows = (await db.query<Record<string, unknown>>("select * from telecom_promotions")).rows;
-    expect(mapPromotionRow(rows[0])).toMatchObject({ ...DEFAULT_PROMOTIONS[0] });
+    expect(mapPromotionRow(rows[0])).toMatchObject({ ...DEFAULT_PROMOTIONS[0], eligibilityConfirmed: false, eligibility: expect.any(String) });
     expect(DEFAULT_PROMOTIONS[0].provinces).toEqual(["ON", "AB", "BC", "SK", "MB"]);
     expect(rows[0]).toMatchObject({ amount_cents: 60000, eligibility_confirmed: false, active: true });
     await db.exec(sql("20261217060000_telecom_saskatchewan_manitoba.sql")); // idempotent
@@ -72,6 +72,19 @@ describe("telecom_promotions", () => {
     expect((await db.query<{ provinces: string[] }>("select provinces from telecom_promotions")).rows[0].provinces).toEqual(["ON", "QC"]);
     // no destructive statements beyond the two constraint swaps
     expect(sql("20261217060000_telecom_saskatchewan_manitoba.sql").replace(/^--.*$/gm, "")).not.toMatch(/create |delete |insert |grant |policy|drop table|drop column/i);
+  });
+  it("migration 9 confirms the Rogers credit eligibility, matches the code default, is idempotent and respects admin edits", async () => {
+    await db.exec("update telecom_promotions set provinces = array['ON','AB','BC','SK','MB']");
+    await db.exec(sql("20261218000000_telecom_rogers_credit_eligibility_confirmed.sql"));
+    const row = (await db.query<Record<string, unknown>>("select * from telecom_promotions")).rows[0];
+    expect(row).toMatchObject({ eligibility_confirmed: true, active: true, amount_cents: 60000 });
+    expect(mapPromotionRow(row)).toMatchObject({ ...DEFAULT_PROMOTIONS[0] });
+    expect(DEFAULT_PROMOTIONS[0].eligibilityConfirmed).toBe(true);
+    // idempotent, and an admin who later un-confirms is overwritten only while unconfirmed: re-running on a confirmed row changes nothing
+    await db.exec("update telecom_promotions set eligibility = 'admin text'");
+    await db.exec(sql("20261218000000_telecom_rogers_credit_eligibility_confirmed.sql"));
+    expect((await db.query<{ eligibility: string }>("select eligibility from telecom_promotions")).rows[0].eligibility).toBe("admin text");
+    expect(sql("20261218000000_telecom_rogers_credit_eligibility_confirmed.sql").replace(/^--.*$/gm, "")).not.toMatch(/create |drop |alter |delete |insert |grant |policy/i);
   });
   it("admin and enabled agents read; others read nothing", async () => {
     await asUser(admin); expect(await count("select * from telecom_promotions")).toBe(1);

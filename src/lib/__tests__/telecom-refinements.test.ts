@@ -81,7 +81,7 @@ describe("promotional credit placement", () => {
     expect(read("src/app/telecom/bell/page.tsx")).toMatch(/PromotionBanner provider="bell"/);
     expect(read("src/app/telecom/rogers/page.tsx")).toMatch(/PromotionBanner provider="rogers"/);
     expect(read("src/lib/telecom/config.ts")).toMatch(/Business Internet · 36-month commitment/);
-    expect(read("src/lib/telecom/config.ts")).toMatch(/Eligible Business Internet · 3- or 5-year commitment/);
+    expect(read("src/lib/telecom/config.ts")).toMatch(/Eligible Rogers Business Internet · 3- or 5-year commitment/);
     expect(read("src/lib/telecom/config.ts")).toMatch(/Applied to your second invoice\./);
   });
 });

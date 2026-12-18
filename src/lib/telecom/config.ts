@@ -79,7 +79,7 @@ export const TELECOM_CONTRACT_TERM_MONTHS = 36;
 // Rogers amount comes from the active Rogers promotion.
 export const TELECOM_CREDIT_BANNERS = {
   bell: { amountCents: 35000, qualifier: "Ontario Business Internet · 36-month commitment" },
-  rogers: { amountCents: 60000, qualifier: "Eligible Business Internet · 3- or 5-year commitment (subject to confirmed eligibility)" },
+  rogers: { amountCents: 60000, qualifier: "Eligible Rogers Business Internet · 3- or 5-year commitment" },
 } as const;
 export const TELECOM_CREDIT_BANNER_TIMING = "Applied to your second invoice.";
 
