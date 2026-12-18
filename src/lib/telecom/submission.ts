@@ -1,6 +1,7 @@
 // Partner submission validation, duplicate prevention and approval workflow (pure).
 import { normalizePhoneNumber } from "@/lib/dnc-types";
 import type { ProviderKey } from "./catalogue";
+import { ROGERS_XFINITY_NAME } from "./config";
 
 export const SUBMISSION_STATUSES = ["draft", "pending_approval", "approved", "sent", "rejected", "partner_responded"] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
@@ -138,7 +139,7 @@ export function buildPartnerEmailText(args: {
 }): { subject: string; body: string } {
   const d = args.draft;
   const xfinity = d.provider === "rogers" && !!d.residential;
-  const provider = xfinity ? "Rogers Xfinity Residential" : d.provider === "bell" ? "Bell Business" : d.provider === "telus" ? "TELUS Internet" : "Rogers Business";
+  const provider = xfinity ? ROGERS_XFINITY_NAME : d.provider === "bell" ? "Bell Business" : d.provider === "telus" ? "TELUS Internet" : "Rogers Business";
   const tag = xfinity ? "ROGERS XFINITY" : d.provider === "bell" ? "BELL" : d.provider === "telus" ? "TELUS" : "ROGERS";
   const who = d.businessName.trim() || d.contactName;
   const body = [

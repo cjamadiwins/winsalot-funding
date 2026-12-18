@@ -135,7 +135,8 @@ describe("Rogers Xfinity Residential request parsing and referral", () => {
     expect(validateSubmission(draft)).toEqual([]);
     expect(validateSubmission({ ...draft, residential: false }).join(" ")).toMatch(/Business name/);
     const m = buildPartnerEmailText({ partnerName: "Partner", draft, quoteRef: "WQ-1", submissionRef: "R-1", sentByName: "Agent" });
-    expect(m.subject).toMatch(/\[ROGERS XFINITY\].*Rogers Xfinity Residential/);
+    expect(m.subject).toMatch(/\[ROGERS XFINITY\].*Rogers Xfinity Residential Internet/);
+    expect(m.body).toMatch(/PROVIDER: ROGERS XFINITY RESIDENTIAL INTERNET/);
     expect(m.body).toMatch(/Service address type: Residential/);
     expect(m.body).not.toMatch(/commission/i);
   });
