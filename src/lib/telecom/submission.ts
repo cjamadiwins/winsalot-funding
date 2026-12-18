@@ -17,13 +17,15 @@ export type SubmissionDraft = {
   quotePdfAttached: boolean;
   consentGiven: boolean;
   consentRecordedAt: string | null;
+  // Rogers Xfinity Residential referral (residential address; business name optional).
+  residential?: boolean;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function validateSubmission(d: SubmissionDraft): string[] {
   const errs: string[] = [];
-  if (!d.businessName.trim()) errs.push("Business name is required.");
+  if (!d.residential && !d.businessName.trim()) errs.push("Business name is required.");
   if (!d.contactName.trim()) errs.push("Contact name is required.");
   const phone = normalizePhoneNumber(d.phone);
   if (!phone || phone.length !== 10) errs.push("A valid 10-digit phone number is required.");
@@ -135,8 +137,10 @@ export function buildPartnerEmailText(args: {
   sentByName: string;
 }): { subject: string; body: string } {
   const d = args.draft;
-  const provider = d.provider === "bell" ? "Bell Business" : d.provider === "telus" ? "TELUS Internet" : "Rogers Business";
-  const tag = d.provider === "bell" ? "BELL" : d.provider === "telus" ? "TELUS" : "ROGERS";
+  const xfinity = d.provider === "rogers" && !!d.residential;
+  const provider = xfinity ? "Rogers Xfinity Residential" : d.provider === "bell" ? "Bell Business" : d.provider === "telus" ? "TELUS Internet" : "Rogers Business";
+  const tag = xfinity ? "ROGERS XFINITY" : d.provider === "bell" ? "BELL" : d.provider === "telus" ? "TELUS" : "ROGERS";
+  const who = d.businessName.trim() || d.contactName;
   const body = [
     `Hello ${args.partnerName},`,
     "",
@@ -144,7 +148,8 @@ export function buildPartnerEmailText(args: {
     "",
     `Please find a customer referral for ${provider} (reference ${args.submissionRef}). The customer is interested in ${provider} services only. The customer has agreed to share their details with you; consent was recorded ${d.consentRecordedAt ?? ""}.`,
     "",
-    `Business: ${d.businessName}`,
+    ...(d.businessName.trim() ? [`Business: ${d.businessName}`] : []),
+    ...(xfinity ? ["Service address type: Residential"] : []),
     `Contact: ${d.contactName}`,
     `Phone: ${d.phone}`,
     `Email: ${d.email}`,
@@ -157,5 +162,5 @@ export function buildPartnerEmailText(args: {
     args.sentByName,
     "Winsalot Corp.",
   ].join("\n");
-  return { subject: `[${tag}] Customer referral ${args.submissionRef} - ${provider} - ${d.businessName}`, body };
+  return { subject: `[${tag}] Customer referral ${args.submissionRef} - ${provider} - ${who}`, body };
 }

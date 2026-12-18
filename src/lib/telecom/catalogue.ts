@@ -12,6 +12,9 @@
 export type ProviderKey = "bell" | "rogers" | "telus";
 export type ProductKind = "internet" | "mobility" | "landline";
 export type ProvinceCode = "ON" | "AB" | "BC" | "SK" | "MB" | "QC";
+// Where the service is installed. Rogers Xfinity Residential plans are quotable
+// ONLY at a residential address; every business plan ONLY at a commercial one.
+export type AddressType = "commercial" | "residential";
 
 // Rogers Western Canada pricing (3- and 5-year, Internet Only or Bundled).
 export const ROGERS_WEST_PROVINCES: ProvinceCode[] = ["AB", "BC", "SK", "MB"];
@@ -69,6 +72,14 @@ export type CatalogueItem = {
   // by the provider. Such quotes carry a notice and may not be emailed until an
   // agent/admin confirms business eligibility and authorization.
   eligibility?: "business" | "residential";
+  // Rogers Xfinity Residential (Alberta and British Columbia). `monthlyCents` is the
+  // WITHOUT cross-sell price; `crossSellDiscountCents` is taken off ONLY when the agent
+  // has confirmed cross-sell eligibility. `shippingFeeCents` is a separate one-time
+  // charge. These plans carry no business contract term and no sign-up credit.
+  line?: "xfinity";
+  tvTier?: string;
+  crossSellDiscountCents?: number;
+  shippingFeeCents?: number;
 };
 
 export type BundleRule = {
@@ -150,6 +161,61 @@ function rogersWestItems(): CatalogueItem[] {
         active: true,
         speedMbps: speed,
         pricingType: bundled ? "bundled" : "internet_only",
+        notes: "",
+      });
+    }
+  }
+  return out;
+}
+
+// Rogers Xfinity Residential (Alberta and British Columbia). Prices are monthly, before
+// tax, WITHOUT cross-sell; every plan is $10 less with an eligible cross-sell. Dollars:
+// [Mbps, internet only, Essentials TV, Add 10 TV, Plus TV, Ultimate TV + OTT].
+export const XFINITY_PROVINCES: ProvinceCode[] = ["AB", "BC"];
+export const XFINITY_CROSS_SELL_DISCOUNT_CENTS = 1000;
+export const XFINITY_SHIPPING_FEE_CENTS = 2999;
+export const XFINITY_TV_TIERS = [
+  { key: "essentials", label: "Essentials TV" },
+  { key: "add10", label: "Add 10 TV" },
+  { key: "plus", label: "Plus TV" },
+  { key: "ultimate", label: "Ultimate TV + OTT" },
+] as const;
+const XFINITY_PRICES: [number, number, number, number, number, number][] = [
+  [500, 65, 105, 115, 130, 160],
+  [1000, 75, 115, 125, 140, 170],
+  [2000, 85, 125, 135, 150, 180],
+];
+export const xfinityId = (speed: number, tv: (typeof XFINITY_TV_TIERS)[number]["key"] | null) => `rogers-x-${speed}-${tv ?? "net"}`;
+function xfinityItems(): CatalogueItem[] {
+  const out: CatalogueItem[] = [];
+  for (const [speed, net, ...tv] of XFINITY_PRICES) {
+    const label = speed >= 1000 ? `${speed / 1000} Gbps` : `${speed} Mbps`;
+    const plans: { tier: (typeof XFINITY_TV_TIERS)[number] | null; dollars: number }[] = [{ tier: null, dollars: net }, ...XFINITY_TV_TIERS.map((tier, i) => ({ tier, dollars: tv[i] }))];
+    for (const { tier, dollars } of plans) {
+      out.push({
+        id: xfinityId(speed, tier?.key ?? null),
+        provider: "rogers",
+        kind: "internet",
+        name: tier ? `Rogers Xfinity Internet ${label} + ${tier.label}` : `Rogers Xfinity Internet ${label}`,
+        monthlyCents: dollars * 100,
+        provinces: XFINITY_PROVINCES,
+        provincesConfirmed: true,
+        // Residential plan: NO business contract term, NO catalogue sign-up credit
+        // (the CA$600 business bill credit is never applied to it).
+        termMonths: null,
+        termConfirmed: false,
+        signupCreditCents: null,
+        creditMonth: null,
+        creditConfirmed: false,
+        noSignupCredit: true,
+        installFeeCents: null,
+        promoExpires: null,
+        active: true,
+        speedMbps: speed,
+        line: "xfinity",
+        ...(tier ? { tvTier: tier.label } : {}),
+        crossSellDiscountCents: XFINITY_CROSS_SELL_DISCOUNT_CENTS,
+        shippingFeeCents: XFINITY_SHIPPING_FEE_CENTS,
         notes: "",
       });
     }
@@ -334,6 +400,7 @@ export const MOCK_CATALOGUE: Catalogue = {
       notes: "The Rogers CA$600 bill credit is a promotion (see promotions), not a catalogue credit.",
     },
     ...rogersWestItems(),
+    ...xfinityItems(),
     {
       id: "rogers-mobile-40",
       provider: "rogers",
@@ -502,13 +569,15 @@ export function displayRank(cat: Catalogue, id: string): number {
   return i < 0 ? Number.MAX_SAFE_INTEGER : i;
 }
 
-export function itemsFor(cat: Catalogue, provider: ProviderKey, kind: ProductKind, province: ProvinceCode, asOf: string): CatalogueItem[] {
+// `addressType` defaults to "commercial", so every existing caller keeps seeing the
+// business catalogue only; Xfinity Residential plans appear only for "residential".
+export function itemsFor(cat: Catalogue, provider: ProviderKey, kind: ProductKind, province: ProvinceCode, asOf: string, addressType: AddressType = "commercial"): CatalogueItem[] {
   return displaySorted(cat.items).filter(
-    (i) => i.active && isOffered(i) && i.provider === provider && i.kind === kind && i.provinces.includes(province) && (!i.promoExpires || i.promoExpires >= asOf)
+    (i) => i.active && isOffered(i) && i.provider === provider && i.kind === kind && i.provinces.includes(province) && (!i.promoExpires || i.promoExpires >= asOf) && (i.line === "xfinity") === (addressType === "residential")
   );
 }
 
 // Whether a provider has anything quotable in a province.
-export function providerAvailableIn(cat: Catalogue, provider: ProviderKey, province: ProvinceCode, asOf: string): boolean {
-  return (["internet", "mobility", "landline"] as ProductKind[]).some((k) => itemsFor(cat, provider, k, province, asOf).length > 0);
+export function providerAvailableIn(cat: Catalogue, provider: ProviderKey, province: ProvinceCode, asOf: string, addressType: AddressType = "commercial"): boolean {
+  return (["internet", "mobility", "landline"] as ProductKind[]).some((k) => itemsFor(cat, provider, k, province, asOf, addressType).length > 0);
 }

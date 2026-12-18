@@ -29,6 +29,15 @@ export const TELECOM_PROVIDERS: Record<
   telus: { key: "telus", name: "TELUS Internet", accent: "#4B286D", accentSoft: "#f1ebf6", href: "/telecom/telus", tagline: "Internet, Wireless Home Internet (AB & BC)" },
 };
 
+// Rogers Xfinity Residential (Alberta and British Columbia): shown on residential
+// quotes, emails, PDFs, referrals and orders. Rogers red and the Rogers logo; no
+// separate Xfinity artwork has been supplied.
+export const ROGERS_XFINITY_NAME = "Rogers Xfinity Residential";
+export const ROGERS_XFINITY_NOTICE =
+  "Rogers Xfinity Residential is for internet and TV service at a residential address, including eligible home-based businesses. Service availability, eligibility and terms are confirmed by Rogers.";
+export const ROGERS_XFINITY_CROSS_SELL_NOTE =
+  "Cross-sell pricing applies only where cross-sell eligibility with an existing qualifying Rogers service is confirmed.";
+
 // Secondary TELUS brand colour (green), used for rules and highlights beside the purple.
 export const TELUS_GREEN = "#66CC00";
 

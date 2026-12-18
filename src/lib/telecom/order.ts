@@ -163,7 +163,7 @@ export function snapshotFromQuote(doc: QuoteDocument, provider: ProviderKey, opt
     lines: opt.lines, discounts: opt.discounts, subtotal: opt.subtotal, taxes: opt.taxes, monthlyTotal: opt.monthlyTotal, term: opt.term,
     credits: [...new Set(credits)],
     oneTime: opt.oneTime ? { total: opt.oneTime.total } : null,
-    serviceSummary: opt.lines.map((l) => (l.qty > 1 ? `${l.label} x ${l.qty}` : l.label)).join(" + ") || (opt.optionLabel ?? opt.providerName),
+    serviceSummary: (opt.residentialNotice ? "Rogers Xfinity Residential: " : "") + (opt.lines.map((l) => (l.qty > 1 ? `${l.label} x ${l.qty}` : l.label)).join(" + ") || (opt.optionLabel ?? opt.providerName)),
   };
 }
 

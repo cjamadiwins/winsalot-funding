@@ -54,6 +54,8 @@ export function parseQuoteBody(json: unknown): { ok: true; value: { customer: Qu
         mode: o.mode as QuoteInput["mode"],
         selections: { bell: selection(sel.bell), rogers: selection(sel.rogers), telus: selection(sel.telus) },
         currentMonthlyBillCents: bill,
+        // Rogers Xfinity Residential: the service address type and the agent's cross-sell choice.
+        ...(o.addressType === "residential" ? { addressType: "residential" as const, xfinityCrossSell: o.xfinityCrossSell === true, xfinityCrossSellConfirmed: o.xfinityCrossSellConfirmed === true } : {}),
       },
     },
   };

@@ -4,9 +4,9 @@ import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
 import { ServiceAvailabilityButton, TelusAvailabilityButtons, TelusFibreAvailabilityButton } from "./ServiceAvailabilityChecker";
-import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, rogersWestId, ROGERS_WEST_PROVINCES, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, rogersWestId, ROGERS_WEST_PROVINCES, XFINITY_PROVINCES, type AddressType, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
 import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode } from "@/lib/telecom/quote-engine";
-import { TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS, TELUS_GREEN, TELUS_RESIDENTIAL_NOTICE } from "@/lib/telecom/config";
+import { ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS, TELUS_GREEN, TELUS_RESIDENTIAL_NOTICE } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
 import { ALTERNATIVES_NOTE, BILL_CREDIT_NOT_DEDUCTED_NOTE, ROGERS_BUNDLE_NOTICE } from "@/lib/telecom/quote-document";
 import { applicablePromotions, oneTimeBillCreditText, oneTimeCreditText, type Promotion } from "@/lib/telecom/promotions";
@@ -17,7 +17,7 @@ const PROVINCES: ProvinceCode[] = quotableProvinces(MOCK_CATALOGUE);
 
 export type QuoteLeadPrefill = { id: string; province: ProvinceCode | null; customer: QuoteCustomer };
 // A saved quotation being revised: its inputs are loaded and saving creates a NEW quotation.
-export type QuoteRevisePrefill = { id: string; ref: string; province: ProvinceCode; mode: QuoteMode; selections: Partial<Record<ProviderKey, ProviderSelection>>; customer: QuoteCustomer; leadId: string | null; currentMonthlyBillCents: number | null };
+export type QuoteRevisePrefill = { id: string; ref: string; province: ProvinceCode; mode: QuoteMode; selections: Partial<Record<ProviderKey, ProviderSelection>>; customer: QuoteCustomer; leadId: string | null; currentMonthlyBillCents: number | null; addressType?: AddressType; xfinityCrossSell?: boolean; xfinityCrossSellConfirmed?: boolean };
 
 const emptySel = (): ProviderSelection => ({ internetIds: [], mobileLines: [], landlineQty: 0, layout: "separate" });
 const fromSaved = (v?: ProviderSelection): ProviderSelection => ({
@@ -26,9 +26,16 @@ const fromSaved = (v?: ProviderSelection): ProviderSelection => ({
 });
 const money = (cents: number | null) => (cents == null ? "" : String(cents / 100));
 
-export default function QuoteBuilder({ initialMode = "compare", promotions = [], lead = null, revise = null }: { initialMode?: QuoteMode; promotions?: Promotion[]; lead?: QuoteLeadPrefill | null; revise?: QuoteRevisePrefill | null }) {
+export default function QuoteBuilder({ initialMode = "compare", initialAddressType = "commercial", promotions = [], lead = null, revise = null }: { initialMode?: QuoteMode; initialAddressType?: AddressType; promotions?: Promotion[]; lead?: QuoteLeadPrefill | null; revise?: QuoteRevisePrefill | null }) {
   const [province, setProvince] = useState<ProvinceCode>(revise ? revise.province : lead?.province && PROVINCES.includes(lead.province) ? lead.province : "ON");
   const [showPreview, setShowPreview] = useState(false);
+  // Service address type. Rogers Xfinity Residential is quoted only at a residential address (AB and BC).
+  const [addressType, setAddressType] = useState<AddressType>(revise?.addressType ?? (initialAddressType === "residential" && (revise?.province ?? lead?.province ?? "") && XFINITY_PROVINCES.includes((revise?.province ?? lead?.province) as ProvinceCode) ? "residential" : "commercial"));
+  const residential = addressType === "residential";
+  const [xCross, setXCross] = useState<boolean>(revise?.xfinityCrossSell ?? false);
+  const [xCrossConfirmed, setXCrossConfirmed] = useState<boolean>(revise?.xfinityCrossSellConfirmed ?? false);
+  // Fields sent with every quote request (server recomputes everything from these).
+  const addressFields = residential ? { addressType: "residential" as const, xfinityCrossSell: xCross, xfinityCrossSellConfirmed: xCross && xCrossConfirmed } : {};
   const [chosenMode, setMode] = useState<QuoteMode>(revise?.mode ?? initialMode);
   // Rogers plans appear only where pricing and availability are confirmed (Ontario, Alberta and British Columbia).
   const rogersAvailable = providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
@@ -38,13 +45,13 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
   // Resolve the quote type against what is quotable in the province (e.g. Saskatchewan and
   // Manitoba are Rogers only): fall back to the first provider that has plans there.
   const firstAvailable: QuoteMode = bellAvailable ? "bell" : rogersAvailable ? "rogers" : telusAvailable ? "telus" : "bell";
-  const mode: QuoteMode =
+  const mode: QuoteMode = residential ? "rogers" :
     chosenMode === "compare" ? (bellAvailable && rogersAvailable ? "compare" : firstAvailable)
     : chosenMode === "telus" ? (telusAvailable ? "telus" : firstAvailable)
     : chosenMode === "rogers" ? (rogersAvailable ? "rogers" : firstAvailable)
     : bellAvailable ? "bell" : firstAvailable;
   // Rogers Western Canada: agents choose the contract length and Internet Only / Bundled pricing.
-  const rogersWest = ROGERS_WEST_PROVINCES.includes(province);
+  const rogersWest = ROGERS_WEST_PROVINCES.includes(province) && !residential;
   const westFromSaved = (() => {
     const id = revise?.selections.rogers?.internetIds?.[0] ?? revise?.selections.rogers?.internetId ?? "";
     const m = /^rogers-w-\d+-(3|5)y-(bundle|solo)$/.exec(id);
@@ -71,7 +78,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
     setSaveMsg(null);
     try {
       const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
-      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? revise?.leadId ?? null, reviseOf: revise?.id ?? null, telusBusinessConfirmed: telusConfirmed, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }, emailToCustomer);
+      const res = await saveQuoteAction({ province, mode, selections: sel, customer, leadId: lead?.id ?? revise?.leadId ?? null, reviseOf: revise?.id ?? null, telusBusinessConfirmed: telusConfirmed, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, ...addressFields }, emailToCustomer);
       setSaveMsg(res.ok ? { ok: true, text: res.emailed ? `Quotation ${res.ref} emailed to the customer.` : `Quotation ${res.ref} saved.` } : { ok: false, text: res.error });
     } catch {
       setSaveMsg({ ok: false, text: "The quotation could not be saved." });
@@ -88,7 +95,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
       const res = await fetch("/telecom/quotes/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ province, mode, selections: sel, customer, telusBusinessConfirmed: telusConfirmed, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null }),
+        body: JSON.stringify({ province, mode, selections: sel, customer, telusBusinessConfirmed: telusConfirmed, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, ...addressFields }),
       });
       if (!res.ok) throw new Error("The PDF could not be created.");
       const url = URL.createObjectURL(await res.blob());
@@ -135,7 +142,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
   const result = (() => {
     const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
     return buildQuote(
-      { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY },
+      { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY, ...addressFields },
       MOCK_CATALOGUE,
     );
   })();
@@ -148,7 +155,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
     const billCents = bill.trim() === "" ? null : Math.round(parseFloat(bill) * 100);
     const doc = buildQuoteDocument({
       ref: "PREVIEW", issuedOn: TODAY, validityDays: null, customer,
-      input: { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY },
+      input: { province, mode, selections: sel, currentMonthlyBillCents: Number.isFinite(billCents) ? billCents : null, asOf: TODAY, ...addressFields },
       catalogue: MOCK_CATALOGUE, promotions, telusBusinessConfirmed: telusConfirmed,
     });
     const gate = canEmailQuote(doc);
@@ -162,15 +169,30 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
       <div className="flex flex-wrap items-end gap-4 rounded-xl border bg-white p-4">
         <label className="text-sm">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Province</span>
-          <select value={province} onChange={(e) => { const next = e.target.value as ProvinceCode; setProvince(next); setSel((cur) => ({ bell: cur.bell, rogers: cur.rogers, telus: cur.telus, ...pruneSelectionsForProvince(cur, MOCK_CATALOGUE, next, TODAY) } as Record<ProviderKey, ProviderSelection>)); }} className="rounded-md border px-2 py-1.5">
+          <select value={province} onChange={(e) => { const next = e.target.value as ProvinceCode; const nextType: AddressType = residential && XFINITY_PROVINCES.includes(next) ? "residential" : "commercial"; if (nextType !== addressType) { setAddressType(nextType); setSel((cur) => ({ ...cur, rogers: emptySel() })); } setProvince(next); setSel((cur) => ({ bell: cur.bell, rogers: cur.rogers, telus: cur.telus, ...pruneSelectionsForProvince(cur, MOCK_CATALOGUE, next, TODAY, nextType) } as Record<ProviderKey, ProviderSelection>)); }} className="rounded-md border px-2 py-1.5">
             {PROVINCES.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </label>
+        <div className="text-sm" data-address-type>
+          <span className="mb-1 block text-xs font-semibold text-slate-600">Service address type</span>
+          <div className="inline-flex overflow-hidden rounded-md border" role="group" aria-label="Service address type">
+            {(["commercial", "residential"] as const).map((t) => {
+              const off = t === "residential" && !XFINITY_PROVINCES.includes(province);
+              return (
+                <button key={t} type="button" disabled={off} aria-pressed={addressType === t} title={off ? "Rogers Xfinity Residential is offered in Alberta and British Columbia only" : undefined}
+                  onClick={() => { if (t !== addressType) { setAddressType(t); setSel((cur) => ({ ...cur, rogers: emptySel() })); setXCross(false); setXCrossConfirmed(false); } }}
+                  className={`px-3 py-1.5 text-sm disabled:opacity-40 ${addressType === t ? "bg-slate-900 text-white" : "bg-white"}`}>
+                  {t === "commercial" ? "Commercial" : "Residential"}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="text-sm">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Quote for</span>
           <div className="inline-flex overflow-hidden rounded-md border">
             {(["bell", "rogers", "telus", "compare"] as const).map((m) => {
-              const off = m === "telus" ? !telusAvailable : m === "bell" ? !bellAvailable : m === "rogers" ? !rogersAvailable : !(bellAvailable && rogersAvailable);
+              const off = residential ? m !== "rogers" : m === "telus" ? !telusAvailable : m === "bell" ? !bellAvailable : m === "rogers" ? !rogersAvailable : !(bellAvailable && rogersAvailable);
               return (
                 <button key={m} type="button" disabled={off} title={off ? (m === "telus" ? "TELUS is offered in Alberta and British Columbia only" : m === "bell" ? `No Bell plans in ${province}` : `No confirmed ${m === "compare" ? "Bell and Rogers" : "Rogers"} plans in ${province} yet`) : undefined} onClick={() => setMode(m)} className={`px-3 py-1.5 text-sm disabled:opacity-40 ${mode === m ? "bg-slate-900 text-white" : "bg-white"}`}>
                   {m === "compare" ? "Side by side" : m === "bell" ? "Bell only" : m === "telus" ? "TELUS only" : "Rogers only"}
@@ -188,9 +210,10 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
       <div className={`grid gap-x-5 gap-y-5 ${providers.length === 2 ? "lg:grid-cols-2 lg:grid-rows-[repeat(5,auto)] lg:gap-y-0" : ""}`}>
         {providers.map((p) => {
           const westP = p === "rogers" && rogersWest;
-          const internet = itemsFor(MOCK_CATALOGUE, p, "internet", province, TODAY).filter((i) => !westP || (i.termMonths === westYears * 12 && (i.pricingType === "bundled") === westBundled));
-          const mobile = itemsFor(MOCK_CATALOGUE, p, "mobility", province, TODAY);
-          const landline = itemsFor(MOCK_CATALOGUE, p, "landline", province, TODAY);
+          const xfinityP = p === "rogers" && residential;
+          const internet = itemsFor(MOCK_CATALOGUE, p, "internet", province, TODAY, addressType).filter((i) => !westP || (i.termMonths === westYears * 12 && (i.pricingType === "bundled") === westBundled));
+          const mobile = itemsFor(MOCK_CATALOGUE, p, "mobility", province, TODAY, addressType);
+          const landline = itemsFor(MOCK_CATALOGUE, p, "landline", province, TODAY, addressType);
           const providerQuotes = result.quotes.filter((q) => q.provider === p);
           const accent = TELECOM_PROVIDERS[p].accent;
           return (
@@ -199,7 +222,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
             // so headings, controls, banners and previews start at identical positions.
             <section key={p} className={`rounded-xl border bg-white text-sm ${providers.length === 2 ? "max-lg:mb-0 lg:row-span-5 lg:grid lg:grid-rows-subgrid" : ""}`} style={{ borderColor: accent }} data-provider-card={p}>
               <div className="px-4 py-3" style={{ backgroundColor: TELECOM_PROVIDERS[p].accentSoft }}>
-                <ProviderLogo provider={p} showName />
+                <ProviderLogo provider={p} showName />{xfinityP && <span className="ml-2 text-sm font-semibold" style={{ color: accent }}>{ROGERS_XFINITY_NAME}</span>}
               </div>
               <div className="space-y-3 px-4 pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -218,6 +241,24 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                 </div>
               </div>
               <div className="space-y-3 px-4 pt-3">
+                {xfinityP && (
+                  <div className="space-y-2 rounded-md bg-slate-50 p-2 text-xs" data-xfinity-options>
+                    <div role="group" aria-label="Cross-sell pricing" className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-600">Pricing</span>
+                      {([false, true] as const).map((c) => (
+                        <button key={String(c)} type="button" aria-pressed={xCross === c} onClick={() => { setXCross(c); if (!c) setXCrossConfirmed(false); }} className={`rounded-md border px-2 py-1 ${xCross === c ? "bg-slate-900 text-white" : "bg-white"}`}>{c ? "Cross-sell" : "Without cross-sell"}</button>
+                      ))}
+                    </div>
+                    {xCross && (
+                      <label className="flex items-start gap-2 text-slate-700">
+                        <input type="checkbox" checked={xCrossConfirmed} onChange={(e) => setXCrossConfirmed(e.target.checked)} className="mt-0.5" />
+                        <span>I confirm cross-sell eligibility (the customer has an eligible existing Rogers service). The cross-sell discount is applied only when this is confirmed.</span>
+                      </label>
+                    )}
+                    {xCross && !xCrossConfirmed && <p className="rounded border-l-4 border-amber-600 bg-amber-50 p-2 text-amber-900" data-xfinity-unconfirmed>Cross-sell eligibility is not confirmed, so the without cross-sell price is shown and this quotation cannot be emailed.</p>}
+                    <p className="text-slate-600">A one-time shipping fee of {formatCents(2999)} (plus tax) is added separately. {ROGERS_XFINITY_NOTICE}</p>
+                  </div>
+                )}
                 {westP && (
                   <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-md bg-slate-50 p-2 text-xs" data-rogers-west-options>
                     <div role="group" aria-label="Contract length" className="flex items-center gap-2">
@@ -242,7 +283,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                       <label key={i.id} className="mb-0.5 flex items-center gap-2">
                         <input type="checkbox" checked={sel[p].internetIds?.includes(i.id) ?? false}
                           onChange={(e) => update(p, { internetIds: e.target.checked ? [...(sel[p].internetIds ?? []), i.id] : (sel[p].internetIds ?? []).filter((x) => x !== i.id) })} />
-                        <span>{i.name} - {formatCents(i.monthlyCents)}{i.regularMonthlyCents ? <span className="text-slate-500"> (regular {formatCents(i.regularMonthlyCents)})</span> : null}{i.speedText ? <span className="block text-xs text-slate-500">{i.speedText}</span> : null}</span>
+                        <span>{i.name} - {formatCents(i.monthlyCents)}{i.crossSellDiscountCents ? <span className="text-slate-500"> ({formatCents(i.monthlyCents - i.crossSellDiscountCents)} with cross-sell)</span> : null}{i.regularMonthlyCents ? <span className="text-slate-500"> (regular {formatCents(i.regularMonthlyCents)})</span> : null}{i.speedText ? <span className="block text-xs text-slate-500">{i.speedText}</span> : null}</span>
                       </label>
                     ))}
                   </fieldset>
@@ -293,7 +334,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
                   </div>
                 ) : <div className="mb-3"><ServiceAvailabilityButton provider={p} /></div>}
                 {p === "bell" && (province === "AB" || province === "BC") && <div className="mb-3"><TelusFibreAvailabilityButton /></div>}
-                {!(p === "bell" && (province === "AB" || province === "BC")) && <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />}
+                {!(p === "bell" && (province === "AB" || province === "BC")) && !xfinityP && <PromotionBanner provider={p} promotions={promotions} asOf={TODAY} />}
                 {p === "bell" && landline.some((l) => l.signupCreditCents && l.creditConfirmed && !l.noCreditProvinces?.includes(province)) && <LandlineCreditBanner />}
               </div>
               <div className="space-y-3 px-4 pb-4">
@@ -311,7 +352,7 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
         <h2 className="mb-2 text-sm font-semibold text-slate-800">Customer details</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {([
-            ["businessName", "Business name"], ["contactName", "Contact name"], ["email", "Email"],
+            ["businessName", residential ? "Business name (optional)" : "Business name"], ["contactName", "Contact name"], ["email", "Email"],
             ["phone", "Phone"], ["serviceAddress", "Service address"], ["city", "City"],
           ] as const).map(([k, label]) => (
             <label key={k} className="text-sm">
@@ -360,7 +401,8 @@ export default function QuoteBuilder({ initialMode = "compare", promotions = [],
 
 function OptionCard({ quote, index, count, promotions, province }: { quote: ProviderQuote; index: number; count: number; promotions: Promotion[]; province: ProvinceCode }) {
   // Provider promotions (Rogers CA$600) use the same one-time credit box as the Bell credits.
-  const promoCredits = applicablePromotions(promotions, { provider: quote.provider, province, internetId: quote.internetId, asOf: TODAY }).map((pr) => oneTimeBillCreditText(pr.amountCents));
+  const xfinity = MOCK_CATALOGUE.items.find((i) => i.id === quote.internetId)?.line === "xfinity";
+  const promoCredits = applicablePromotions(promotions, { provider: quote.provider, province, internetId: quote.internetId, asOf: TODAY, residential: xfinity }).map((pr) => oneTimeBillCreditText(pr.amountCents));
   return (
     <div className="border-t pt-3">
       {count > 1 && <div className="mb-1 text-xs font-bold">Option {index} of {count}{quote.optionLabel ? ` - ${quote.optionLabel}` : ""}</div>}
@@ -377,6 +419,7 @@ function OptionCard({ quote, index, count, promotions, province }: { quote: Prov
             <div key={t.name} className="flex justify-between text-slate-600"><span>{t.name}</span><span className="tabular-nums">{formatCents(t.cents)}</span></div>
           ))}
           <div className="mt-1 flex justify-between text-base font-bold"><span>Monthly total (after tax)</span><span className="tabular-nums">{formatCents(quote.monthlyTotalCents)}</span></div>
+          {quote.oneTimeLines.map((l) => <div key={l.label} className="flex justify-between text-slate-700"><span>{l.label}</span><span className="tabular-nums">{formatCents(l.cents)}</span></div>)}
           {quote.oneTimeTotalCents > 0 && <div className="flex justify-between text-slate-700"><span>One-time charges (incl. tax)</span><span className="tabular-nums">{formatCents(quote.oneTimeTotalCents)}</span></div>}
           {quote.monthlySavingsCents != null && (
             <div className="text-xs text-slate-600">{quote.monthlySavingsCents >= 0 ? "Saves" : "Costs"} {formatCents(Math.abs(quote.monthlySavingsCents))}/mo vs current bill</div>
@@ -387,7 +430,7 @@ function OptionCard({ quote, index, count, promotions, province }: { quote: Prov
         const item = MOCK_CATALOGUE.items.find((i) => i.id === quote.internetId);
         return item ? <div className="mt-2 rounded border-l-4 bg-slate-50 p-2 text-xs" style={{ borderColor: TELUS_GREEN }}><div className="font-semibold">{item.speedText}</div>{item.regularMonthlyCents ? <div>Regular price: <s>{formatCents(item.regularMonthlyCents)}</s> (before tax)</div> : null}<PlanFeatures item={item} /></div> : null;
       })()}
-      {quote.provider !== "telus" && quote.internetId && quote.lines.length > 0 && (
+      {quote.provider !== "telus" && !xfinity && quote.internetId && quote.lines.length > 0 && (
         <div className="mt-2 rounded border-l-2 bg-slate-50 p-2 text-xs">
           <div className="font-semibold">{TELECOM_INTERNET_BENEFITS.heading}</div>
           <div>{TELECOM_INTERNET_BENEFITS.modem} - <b className="text-green-700">FREE</b></div>
@@ -402,6 +445,7 @@ function OptionCard({ quote, index, count, promotions, province }: { quote: Prov
           })}
         </div>
       )}
+      {xfinity && <p className="mt-2 rounded border-l-4 bg-slate-50 p-2 text-xs text-slate-700" style={{ borderColor: TELECOM_PROVIDERS.rogers.accent }} data-xfinity-notice>{ROGERS_XFINITY_NOTICE} {ROGERS_XFINITY_CROSS_SELL_NOTE}</p>}
       {quote.internetId && MOCK_CATALOGUE.items.find((i) => i.id === quote.internetId)?.pricingType === "bundled" && (
         <p className="mt-2 rounded border-l-4 border-amber-600 bg-amber-50 p-2 text-xs text-amber-900" data-bundle-notice>{ROGERS_BUNDLE_NOTICE}</p>
       )}

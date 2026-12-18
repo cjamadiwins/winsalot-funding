@@ -70,7 +70,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 <tbody>
                   {items.map((i) => (
                     <tr key={i.id} className="border-t">
-                      <td className="px-4 py-2 font-medium">{i.name}</td>
+                      <td className="px-4 py-2 font-medium">{i.name}{i.line === "xfinity" && <span className="block text-[10px] font-normal text-slate-500">Rogers Xfinity Residential (AB/BC) · {formatCents(i.monthlyCents - (i.crossSellDiscountCents ?? 0))} with cross-sell · {formatCents(i.shippingFeeCents ?? 0)} one-time shipping</span>}</td>
                       <td className="px-4 py-2 capitalize">{i.kind}</td>
                       <td className="px-4 py-2">{spec(i)}</td>
                       <td className="px-4 py-2">

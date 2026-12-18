@@ -72,6 +72,11 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           <Text style={{ fontSize: 8.5, color: "#78350f" }}>{p.bundleNotice}</Text>
         </View>
       ) : null}
+      {p.residentialNotice ? (
+        <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
+          <Text style={{ fontSize: 8.5, color: "#334155" }}>{p.residentialNotice}</Text>
+        </View>
+      ) : null}
       {p.benefits ? (
         <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
           <Text style={{ fontSize: 9, fontWeight: 700, marginBottom: 2 }}>{p.benefits.heading}</Text>
@@ -148,7 +153,7 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
             </View>
           </View>
           <View>
-            <Text style={s.title}>Business Quotation</Text>
+            <Text style={s.title}>{doc.request?.addressType === "residential" ? "Residential Quotation" : "Business Quotation"}</Text>
             <Text style={s.meta}>{doc.ref}</Text>
             <Text style={s.meta}>Issued {doc.issuedOn}{doc.validUntil ? ` - valid until ${doc.validUntil}` : ""}</Text>
           </View>
@@ -157,7 +162,7 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
 
         <Text style={s.sectionTitle}>Prepared for</Text>
         <View style={s.grid}>
-          {[["Business", c.businessName], ["Contact", c.contactName], ["Email", c.email], ["Phone", c.phone], ["Service address", `${c.serviceAddress}${c.city ? `, ${c.city}` : ""}`], ["Province", doc.province]].map(([l, v]) => (
+          {[...(c.businessName ? [["Business", c.businessName]] : []), ["Contact", c.contactName], ["Email", c.email], ["Phone", c.phone], ["Service address", `${c.serviceAddress}${c.city ? `, ${c.city}` : ""}`], ["Province", doc.province], ...(doc.request?.addressType === "residential" ? [["Address type", "Residential"]] : [])].map(([l, v]) => (
             <View key={l} style={s.field}><Text style={s.label}>{l}</Text><Text style={s.value}>{v}</Text></View>
           ))}
         </View>
