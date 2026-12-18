@@ -10,7 +10,7 @@
 // following the existing referral milestones.
 import { normalizePhoneNumber } from "@/lib/dnc-types";
 import type { ProviderKey } from "./catalogue";
-import { brandLinesHtml, ROGERS_XFINITY_NAME, TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import { brandLinesHtml, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
 import type { QuoteDocProvider, QuoteDocument } from "./quote-document";
 
 // ----------------------------------------------------------- statuses
@@ -106,15 +106,17 @@ export function cleanOrderForm(raw: Partial<Record<keyof OrderFormInput, unknown
   };
 }
 
-export function validateOrderForm(f: OrderFormInput): string[] {
+// `residential` comes from the frozen quotation (never from the browser): a residential order has no
+// business, so the business name and business address are not required.
+export function validateOrderForm(f: OrderFormInput, residential = false): string[] {
   const errs: string[] = [];
   if (!f.ownerName) errs.push("Owner's full name is required.");
-  if (!f.legalBusinessName) errs.push("Legal business name is required.");
+  if (!residential && !f.legalBusinessName) errs.push("Legal business name is required.");
   if (!EMAIL_RE.test(f.customerEmail)) errs.push("A valid customer email address is required.");
   const phone = normalizePhoneNumber(f.contactNumber);
   if (!phone || phone.length !== 10) errs.push("A valid 10-digit contact number is required.");
   if (!f.serviceAddress) errs.push("Service address is required.");
-  if (!f.businessAddressSame && !f.businessAddress) errs.push("Business address is required (or tick \"Business address is the same as service address\").");
+  if (!residential && !f.businessAddressSame && !f.businessAddress) errs.push("Business address is required (or tick \"Business address is the same as service address\").");
   if (!f.siteContactName) errs.push("Site contact name is required.");
   const sitePhone = normalizePhoneNumber(f.siteContactNumber);
   if (!sitePhone || sitePhone.length !== 10) errs.push("A valid 10-digit site contact number is required.");
@@ -139,6 +141,8 @@ export type OrderSnapshot = {
   oneTime: { total: string } | null;
   // Human summary of the selected service and plan.
   serviceSummary: string;
+  // Rogers Xfinity Residential Internet (absent = a business order, as before).
+  residential?: boolean;
 };
 
 export function providerOptions(doc: QuoteDocument, provider: ProviderKey): QuoteDocProvider[] {
@@ -163,6 +167,7 @@ export function snapshotFromQuote(doc: QuoteDocument, provider: ProviderKey, opt
     lines: opt.lines, discounts: opt.discounts, subtotal: opt.subtotal, taxes: opt.taxes, monthlyTotal: opt.monthlyTotal, term: opt.term,
     credits: [...new Set(credits)],
     oneTime: opt.oneTime ? { total: opt.oneTime.total } : null,
+    ...(opt.brand === "xfinity" ? { residential: true } : {}),
     serviceSummary: (opt.residentialNotice ? `${ROGERS_XFINITY_NAME}: ` : "") + (opt.lines.map((l) => (l.qty > 1 ? `${l.label} x ${l.qty}` : l.label)).join(" + ") || (opt.optionLabel ?? opt.providerName)),
   };
 }
@@ -170,6 +175,13 @@ export function snapshotFromQuote(doc: QuoteDocument, provider: ProviderKey, opt
 export function providerLabel(p: ProviderKey): string {
   return p === "bell" ? "Bell" : p === "telus" ? "TELUS" : "Rogers";
 }
+
+// Rogers Xfinity Residential Internet orders (residential address, AB/BC): the
+// service name, and a customer name to use where there is no business.
+export function serviceLabel(p: ProviderKey, residential?: boolean): string {
+  return residential && p === "rogers" ? ROGERS_XFINITY_NAME : providerLabel(p);
+}
+const orderWho = (business: string, owner: string): string => business.trim() || owner;
 
 // ------------------------------------------------------- duplicate keys
 // One order per quotation + provider, and one live order per provider + site
@@ -193,10 +205,11 @@ export type OrderEmailData = {
   legalBusinessName: string;
   serviceSummary: string;
   serviceAddress: string;
+  residential?: boolean;
 };
 
-export function orderConfirmationSubject(provider: ProviderKey): string {
-  return `Thank You for Your Order – ${providerLabel(provider)} Business Services`;
+export function orderConfirmationSubject(provider: ProviderKey, residential = false): string {
+  return residential && provider === "rogers" ? `Thank You for Your Order – ${ROGERS_XFINITY_NAME}` : `Thank You for Your Order – ${providerLabel(provider)} Business Services`;
 }
 
 const SIGN_OFF = ["Best regards,", ...TELECOM_BRAND_LINES];
@@ -205,14 +218,14 @@ export function buildOrderConfirmationText(d: OrderEmailData, opts: { unsubscrib
   const body = [
     `Dear ${d.customerName},`,
     "",
-    "Thank you for choosing Winsalot Corp. to assist with your business telecommunications needs.",
+    d.residential ? "Thank you for choosing Winsalot Corp. to assist with your internet and TV needs." : "Thank you for choosing Winsalot Corp. to assist with your business telecommunications needs.",
     "",
     "We are pleased to confirm that your order has been successfully entered into our system.",
     "",
     "Order Summary",
-    `- Business Name: ${d.legalBusinessName}`,
+    d.residential ? `- Customer Name: ${orderWho(d.legalBusinessName, d.customerName)}` : `- Business Name: ${d.legalBusinessName}`,
     `- Order Reference: ${d.ref}`,
-    `- Service Provider: ${providerLabel(d.provider)}`,
+    `- Service Provider: ${serviceLabel(d.provider, d.residential)}`,
     `- Selected Service: ${d.serviceSummary}`,
     `- Service Address: ${d.serviceAddress}`,
     "",
@@ -232,7 +245,7 @@ export function buildOrderConfirmationText(d: OrderEmailData, opts: { unsubscrib
     TELECOM_NOT_DEALER_NOTICE,
     ...(opts.unsubscribeUrl ? ["", `To stop receiving emails from us, unsubscribe: ${opts.unsubscribeUrl}`] : []),
   ].join("\n");
-  return { subject: orderConfirmationSubject(d.provider), body };
+  return { subject: orderConfirmationSubject(d.provider, d.residential), body };
 }
 
 const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -242,17 +255,17 @@ const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C"
 // own logo (absolute URL under siteUrl) and accent, brand lines, dealer notice.
 export function buildOrderConfirmationHtml(d: OrderEmailData, opts: { siteUrl: string; unsubscribeUrl?: string }): string {
   const site = opts.siteUrl.replace(/\/$/, "");
-  const logo = TELECOM_LOGO_ASSETS[d.provider];
+  const logo = d.residential && d.provider === "rogers" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_ASSETS[d.provider];
   const row = (k: string, v: string) => `<tr><td style="padding:3px 0;color:#475569;width:150px;vertical-align:top">${esc(k)}</td><td style="padding:3px 0"><strong>${esc(v)}</strong></td></tr>`;
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
 <div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(TELECOM_BRAND_LINES[0])}</strong><div style="font-size:13px;color:#475569;margin-top:2px">${esc(TELECOM_BRAND_LINES[1])}</div></div>
 <p>Dear ${esc(d.customerName)},</p>
-<p>Thank you for choosing Winsalot Corp. to assist with your business telecommunications needs.</p>
+<p>${d.residential ? "Thank you for choosing Winsalot Corp. to assist with your internet and TV needs." : "Thank you for choosing Winsalot Corp. to assist with your business telecommunications needs."}</p>
 <p>We are pleased to confirm that your order has been successfully entered into our system.</p>
 <div style="border:1px solid #e2e8f0;border-top:4px solid ${ACCENT[d.provider]};border-radius:8px;padding:14px;margin:12px 0">
-${logo ? `<img src="${site}${logo}" alt="${esc(providerLabel(d.provider))} Business" height="32" style="height:32px;display:block;margin-bottom:8px">` : ""}
+${logo ? `<img src="${site}${logo}" alt="${esc(d.residential ? serviceLabel(d.provider, true) : `${providerLabel(d.provider)} Business`)}" height="${d.residential ? 64 : 32}" style="height:${d.residential ? 64 : 32}px;width:auto;display:block;margin-bottom:8px">` : ""}
 <div style="font-size:15px;font-weight:bold;margin-bottom:6px">Order Summary</div>
-<table style="width:100%;font-size:14px;border-collapse:collapse">${row("Business Name", d.legalBusinessName)}${row("Order Reference", d.ref)}${row("Service Provider", providerLabel(d.provider))}${row("Selected Service", d.serviceSummary)}${row("Service Address", d.serviceAddress)}</table>
+<table style="width:100%;font-size:14px;border-collapse:collapse">${d.residential ? row("Customer Name", orderWho(d.legalBusinessName, d.customerName)) : row("Business Name", d.legalBusinessName)}${row("Order Reference", d.ref)}${row("Service Provider", serviceLabel(d.provider, d.residential))}${row("Selected Service", d.serviceSummary)}${row("Service Address", d.serviceAddress)}</table>
 </div>
 <div style="font-size:15px;font-weight:bold;margin-top:14px">What Happens Next?</div>
 <p>Our telecommunications sales partner, Sarsh Solutions, will contact you via email with your service agreement for review and electronic signature.</p>
@@ -276,8 +289,8 @@ export type PartnerEmailInput = {
   partnerName: string; ref: string; details: OrderDetails; snapshot: OrderSnapshot; submittedAt: string; submittedBy: string; isTest?: boolean;
 };
 
-export function partnerEmailSubject(provider: ProviderKey, businessName: string, ref: string, isTest = false): string {
-  return `${isTest ? "[TEST] " : ""}New ${providerLabel(provider)} Business Order – ${businessName} – ${ref}`;
+export function partnerEmailSubject(provider: ProviderKey, businessName: string, ref: string, isTest = false, residential = false): string {
+  return `${isTest ? "[TEST] " : ""}New ${serviceLabel(provider, residential)}${residential && provider === "rogers" ? "" : " Business"} Order – ${businessName} – ${ref}`;
 }
 
 const PROCESS_REQUEST = "Please process this order and send the service agreement directly to the customer for review and electronic signature.";
@@ -288,14 +301,15 @@ function partnerFields(a: PartnerEmailInput): [string, string][] {
   return [
     ["Order reference", a.ref],
     ["Submitted", `${a.submittedAt.slice(0, 10)} by ${a.submittedBy}`],
-    ["Service provider", providerLabel(d.provider)],
+    ["Service provider", serviceLabel(d.provider, s.residential)],
+    ...(s.residential ? [["Service address type", "Residential"] as [string, string]] : []),
     ["Owner's full name", d.ownerName],
-    ["Legal business name", d.legalBusinessName],
+    ...(s.residential ? [] : [["Legal business name", d.legalBusinessName] as [string, string]]),
     ["Customer email", d.customerEmail],
     ["Contact number", d.contactNumber],
     ["Service address", d.serviceAddress],
     ["Unit / floor", d.unitOrFloor || "Not applicable"],
-    ["Business address", d.businessAddressSame ? "Same as service address" : d.businessAddress],
+    ...(s.residential ? [] : [["Business address", d.businessAddressSame ? "Same as service address" : d.businessAddress] as [string, string]]),
     ["Province / postal code", `${d.province} ${d.postalCode}`],
     ["Site contact", `${d.siteContactName} (${d.siteContactNumber})`],
     ["Selected service and plan", s.serviceSummary],
@@ -316,7 +330,7 @@ export function buildOrderPartnerEmailText(a: PartnerEmailInput): { subject: str
     `Hello ${a.partnerName},`,
     "",
     ...(a.isTest ? ["*** TEST ORDER - for internal testing only. Please do not process. ***", ""] : []),
-    `A new ${providerLabel(d.provider)} Business order has been submitted through Winsalot Corp.'s Telecom CRM. The customer agreed to place this order and to have their details shared with you (consent recorded ${d.consentRecordedAt}).`,
+    `A new ${a.snapshot.residential ? serviceLabel(d.provider, true) : `${providerLabel(d.provider)} Business`} order has been submitted through Winsalot Corp.'s Telecom CRM. The customer agreed to place this order and to have their details shared with you (consent recorded ${d.consentRecordedAt}).`,
     "",
     PROCESS_REQUEST,
     "",
@@ -329,22 +343,22 @@ export function buildOrderPartnerEmailText(a: PartnerEmailInput): { subject: str
     "Winsalot Corp.",
     ...TELECOM_BRAND_LINES.slice(1),
   ].join("\n");
-  return { subject: partnerEmailSubject(d.provider, d.legalBusinessName, a.ref, a.isTest), body };
+  return { subject: partnerEmailSubject(d.provider, orderWho(d.legalBusinessName, d.ownerName), a.ref, a.isTest, a.snapshot.residential), body };
 }
 
 export function buildOrderPartnerEmailHtml(a: PartnerEmailInput, opts: { siteUrl: string }): string {
   const d = a.details;
   const site = opts.siteUrl.replace(/\/$/, "");
-  const logo = TELECOM_LOGO_ASSETS[d.provider];
+  const logo = a.snapshot.residential && d.provider === "rogers" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_ASSETS[d.provider];
   const rows = partnerFields(a).map(([k, v]) => `<tr><td style="padding:4px 8px 4px 0;color:#475569;width:190px;vertical-align:top;border-bottom:1px solid #f1f5f9">${esc(k)}</td><td style="padding:4px 0;border-bottom:1px solid #f1f5f9"><strong>${esc(v)}</strong></td></tr>`).join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#1e293b">
 <div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(TELECOM_BRAND_LINES[0])}</strong><div style="font-size:13px;color:#475569;margin-top:2px">${esc(TELECOM_BRAND_LINES[1])}</div></div>
 ${a.isTest ? `<p style="background:#fef3c7;border:1px solid #f59e0b;padding:8px;border-radius:6px"><strong>TEST ORDER - for internal testing only. Please do not process.</strong></p>` : ""}
 <p>Hello ${esc(a.partnerName)},</p>
-<p>A new ${esc(providerLabel(d.provider))} Business order has been submitted through Winsalot Corp.'s Telecom CRM. The customer agreed to place this order and to have their details shared with you.</p>
+<p>A new ${esc(a.snapshot.residential ? serviceLabel(d.provider, true) : `${providerLabel(d.provider)} Business`)} order has been submitted through Winsalot Corp.'s Telecom CRM. The customer agreed to place this order and to have their details shared with you.</p>
 <p style="background:#f1f5f9;padding:10px;border-radius:6px"><strong>${esc(PROCESS_REQUEST)}</strong></p>
 <div style="border:1px solid #e2e8f0;border-top:4px solid ${ACCENT[d.provider]};border-radius:8px;padding:14px;margin:12px 0">
-${logo ? `<img src="${site}${logo}" alt="${esc(providerLabel(d.provider))} Business" height="32" style="height:32px;display:block;margin-bottom:8px">` : ""}
+${logo ? `<img src="${site}${logo}" alt="${esc(a.snapshot.residential ? serviceLabel(d.provider, true) : `${providerLabel(d.provider)} Business`)}" height="${a.snapshot.residential ? 64 : 32}" style="height:${a.snapshot.residential ? 64 : 32}px;width:auto;display:block;margin-bottom:8px">` : ""}
 <div style="font-size:15px;font-weight:bold;margin-bottom:6px">Order details</div>
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}</table>
 </div>
@@ -355,8 +369,8 @@ ${logo ? `<img src="${site}${logo}" alt="${esc(providerLabel(d.provider))} Busin
 }
 
 // ----------------------------------------------- administrator notification
-export function adminNoticeSubject(provider: ProviderKey, businessName: string, ref: string, isTest = false): string {
-  return `${isTest ? "[TEST] " : ""}New ${providerLabel(provider)} order submitted – ${businessName} – ${ref}`;
+export function adminNoticeSubject(provider: ProviderKey, businessName: string, ref: string, isTest = false, residential = false): string {
+  return `${isTest ? "[TEST] " : ""}New ${serviceLabel(provider, residential)} order submitted – ${businessName} – ${ref}`;
 }
 
 // Internal email to the Winsalot administrators. Order facts and the delivery
@@ -368,10 +382,10 @@ export function buildAdminNoticeText(a: {
   const d = a.details;
   const body = [
     ...(a.isTest ? ["*** TEST ORDER - nothing was sent to Sarsh Solutions. ***", ""] : []),
-    `A ${providerLabel(a.provider)} Business order was submitted.`,
+    `A ${a.snapshot.residential ? serviceLabel(a.provider, true) : `${providerLabel(a.provider)} Business`} order was submitted.`,
     "",
     `Order reference: ${a.ref}`,
-    `Business: ${d.legalBusinessName}`,
+    ...(a.snapshot.residential ? ["Service address type: Residential"] : [`Business: ${d.legalBusinessName}`]),
     `Customer: ${d.ownerName} (${d.customerEmail}, ${d.contactNumber})`,
     `Service: ${a.snapshot.serviceSummary}`,
     `Monthly total (after tax): ${a.snapshot.monthlyTotal}`,
@@ -382,7 +396,7 @@ export function buildAdminNoticeText(a: {
     "",
     `Open the order: ${a.link}`,
   ].join("\n");
-  return { subject: adminNoticeSubject(a.provider, d.legalBusinessName, a.ref, a.isTest), body };
+  return { subject: adminNoticeSubject(a.provider, orderWho(d.legalBusinessName, d.ownerName), a.ref, a.isTest, a.snapshot.residential), body };
 }
 
 // A notification email may be sent again when it never went out or the

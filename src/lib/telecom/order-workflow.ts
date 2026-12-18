@@ -21,7 +21,7 @@
 import type { ProviderKey } from "./catalogue";
 import {
   buildAdminNoticeText, buildOrderConfirmationHtml, buildOrderConfirmationText, buildOrderPartnerEmailHtml, buildOrderPartnerEmailText,
-  canOrderTransition, canResendEmail, cleanOrderForm, emailDeliveryLabel, isFinalOrderStatus, orderDedupeKeys, providerLabel, snapshotFromQuote, validateOrderForm, ORDER_STATUS_LABELS,
+  canOrderTransition, canResendEmail, cleanOrderForm, serviceLabel, emailDeliveryLabel, isFinalOrderStatus, orderDedupeKeys, providerLabel, snapshotFromQuote, validateOrderForm, ORDER_STATUS_LABELS,
   type OrderDetails, type OrderEmailData, type OrderFormInput, type OrderSnapshot, type OrderStatus,
 } from "./order";
 import { resolvePartnerRecipient, type PartnerSettings } from "./partner";
@@ -91,7 +91,7 @@ export type AdminSender = {
 function emailData(o: Pick<OrderRow, "ref" | "provider" | "details" | "snapshot">): OrderEmailData {
   return {
     ref: o.ref, provider: o.provider, customerName: o.details.ownerName, legalBusinessName: o.details.legalBusinessName,
-    serviceSummary: o.snapshot.serviceSummary,
+    serviceSummary: o.snapshot.serviceSummary, residential: o.snapshot.residential,
     serviceAddress: `${o.details.serviceAddress}${o.details.unitOrFloor ? `, Unit/Floor ${o.details.unitOrFloor}` : ""}, ${o.details.province} ${o.details.postalCode}`,
   };
 }
@@ -231,11 +231,12 @@ export async function submitOrder(args: {
   if (q.status !== "accepted") return fail("Record that the customer wants to proceed (quotation accepted) before submitting an order.");
   const form = cleanOrderForm(args.form);
   if (!doc.providers.some((p) => p.provider === form.provider)) return fail(`This quotation does not include ${providerLabel(form.provider)} services.`);
-  const problems = validateOrderForm(form);
-  if (problems.length) return fail(problems[0]);
-  if (form.province !== doc.province) return fail(`The province must match the quotation (${doc.province}). Create a revised quotation to change it.`);
   const snapshot = snapshotFromQuote(doc, form.provider, form.optionIndex);
   if (!snapshot) return fail("Choose a valid option from the quotation.");
+  // Residential is read from the frozen quotation, never from the form.
+  const problems = validateOrderForm(form, snapshot.residential === true);
+  if (problems.length) return fail(problems[0]);
+  if (form.province !== doc.province) return fail(`The province must match the quotation (${doc.province}). Create a revised quotation to change it.`);
 
   // A test order takes no duplicate keys: it can never block a real order.
   const keys = isTest ? [] : orderDedupeKeys({ provider: form.provider, quoteId: q.id, serviceAddress: form.serviceAddress, postalCode: form.postalCode, unitOrFloor: form.unitOrFloor, serviceSummary: snapshot.serviceSummary });
@@ -253,8 +254,8 @@ export async function submitOrder(args: {
   await args.repo.addEvent({ orderId: row.id, status: "order_submitted", note: isTest ? "Test order" : null, actorId: args.actor.id, actorName: args.actor.name });
   await args.repo.audit({ actorId: args.actor.id, actorName: args.actor.name, entityType: "order", entityId: row.id, action: "submitted", detail: { ref: row.ref, provider: form.provider, quoteRef: q.ref, test: isTest } });
   await args.repo.notifyAdmins({
-    title: `${isTest ? "TEST " : ""}New ${providerLabel(form.provider)} order ${row.ref}`,
-    body: `${args.actor.name} submitted an order for ${form.legalBusinessName} (${snapshot.serviceSummary}).`,
+    title: `${isTest ? "TEST " : ""}New ${serviceLabel(form.provider, snapshot.residential)} order ${row.ref}`,
+    body: `${args.actor.name} submitted an order for ${form.legalBusinessName.trim() || form.ownerName} (${snapshot.serviceSummary}).`,
     linkPath: `/telecom/orders/${row.id}`,
   }).catch(() => undefined); // a notification failure must never undo a saved order
 

@@ -356,3 +356,42 @@ describe("commission is separate from order submission", () => {
     expect(repo.audits.some((a) => /commission/i.test(a.action) || /commission/i.test(a.entityType))).toBe(false);
   });
 });
+
+describe("Rogers Xfinity Residential Internet orders", () => {
+  const resCust = { businessName: "", contactName: "Pat Home", email: "pat@home.invalid", phone: "403-555-0100", serviceAddress: "9 Home Ave", city: "Calgary" };
+  function resQuote(id: string, province: "AB" | "BC"): QuoteRow {
+    const document = { ...buildQuoteDocument({ ref: `WQ-${id}`, issuedOn: ASOF, validityDays: 30, customer: resCust, input: { province, mode: "rogers", selections: { rogers: { internetId: "rogers-x-1000-plus" } } as never, asOf: ASOF, addressType: "residential", xfinityCrossSell: true, xfinityCrossSellConfirmed: true }, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS }), isPreview: false, previewReason: null };
+    return { id, ref: `WQ-${id}`, document, status: "accepted", createdBy: agentA.id, sentAt: "2026-12-17T10:00:00Z", emailId: null, followUpsDone: 0, leadId: null };
+  }
+  const resForm = (province: string, extra: Record<string, unknown> = {}) => ({
+    ownerName: "Pat Home", legalBusinessName: "", customerEmail: "pat@home.invalid", contactNumber: "403-555-0100",
+    serviceAddress: "9 Home Ave", businessAddressSame: true, siteContactName: "Pat Home", siteContactNumber: "403-555-0100",
+    province, postalCode: province === "AB" ? "T2P 1J9" : "V6B 1A1", provider: "rogers", optionIndex: 1, notes: "", consentGiven: true, ...extra,
+  });
+  for (const province of ["AB", "BC"] as const) {
+    it(`${province}: accepts an order with no business name and uses the Xfinity wording and logo in all three emails`, async () => {
+      repo.quotes.set("rq", resQuote("rq", province));
+      const c = mkAck(); const p = mkPartner(); const a = mkAdmin();
+      const r = await submitOrder({ repo, actor: agentA, quoteId: "rq", form: resForm(province), now, ack: c.ack, partner: p.partner, admin: a.admin });
+      expect(r).toMatchObject({ ok: true, emailed: true, partnerSent: true, adminNotified: true });
+      if (!r.ok) return;
+      expect(repo.orders.get(r.id)!.snapshot.residential).toBe(true);
+      expect(c.sent[0].subject).toBe("Thank You for Your Order – Rogers Xfinity Residential Internet");
+      expect(c.sent[0].html).toContain("rogers-xfinity-logo.jpg");
+      expect(c.sent[0].body).toContain("Customer Name: Pat Home");
+      expect(c.sent[0].body).not.toMatch(/Business Name|Business Services/);
+      expect(p.sent[0].subject).toBe(`New Rogers Xfinity Residential Internet Order – Pat Home – ${r.ref}`);
+      expect(p.sent[0].body).toContain("Service address type: Residential");
+      expect(p.sent[0].body).toContain("Rogers Xfinity Residential Internet: ");
+      expect(p.sent[0].body).not.toMatch(/Legal business name|Business address|commission|earning/i);
+      expect(p.sent[0].html).toContain("rogers-xfinity-logo.jpg");
+      expect(a.sent[0].subject).toBe(`New Rogers Xfinity Residential Internet order submitted – Pat Home – ${r.ref}`);
+      expect(a.sent[0].body).toContain("Service address type: Residential");
+      expect(a.sent[0].body).not.toMatch(/commission|earning/i);
+      expect(repo.notifications[0].title).toBe(`New Rogers Xfinity Residential Internet order ${r.ref}`);
+    });
+  }
+  it("a business order still requires a legal business name (residential is read from the quotation, not the form)", async () => {
+    expect(await submitOrder({ repo, actor: agentA, quoteId: "q1", form: form({ legalBusinessName: "", residential: true }), now, ack: mkAck().ack })).toMatchObject({ ok: false, error: expect.stringMatching(/Legal business name/) });
+  });
+});
