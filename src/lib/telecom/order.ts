@@ -10,7 +10,7 @@
 // following the existing referral milestones.
 import { normalizePhoneNumber } from "@/lib/dnc-types";
 import type { ProviderKey } from "./catalogue";
-import { brandLinesHtml, TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import { brandLinesHtml, ROGERS_XFINITY_NAME, TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
 import type { QuoteDocProvider, QuoteDocument } from "./quote-document";
 
 // ----------------------------------------------------------- statuses
@@ -163,7 +163,7 @@ export function snapshotFromQuote(doc: QuoteDocument, provider: ProviderKey, opt
     lines: opt.lines, discounts: opt.discounts, subtotal: opt.subtotal, taxes: opt.taxes, monthlyTotal: opt.monthlyTotal, term: opt.term,
     credits: [...new Set(credits)],
     oneTime: opt.oneTime ? { total: opt.oneTime.total } : null,
-    serviceSummary: (opt.residentialNotice ? "Rogers Xfinity Residential: " : "") + (opt.lines.map((l) => (l.qty > 1 ? `${l.label} x ${l.qty}` : l.label)).join(" + ") || (opt.optionLabel ?? opt.providerName)),
+    serviceSummary: (opt.residentialNotice ? `${ROGERS_XFINITY_NAME}: ` : "") + (opt.lines.map((l) => (l.qty > 1 ? `${l.label} x ${l.qty}` : l.label)).join(" + ") || (opt.optionLabel ?? opt.providerName)),
   };
 }
 
