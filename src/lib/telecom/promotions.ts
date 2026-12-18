@@ -91,8 +91,10 @@ export function validatePromotion(p: Promotion): string[] {
 // a Rogers promotion because provider must be equal.
 export function applicablePromotions(
   all: Promotion[],
-  args: { provider: ProviderKey; province: ProvinceCode; internetId?: string | null; asOf: string },
+  args: { provider: ProviderKey; province: ProvinceCode; internetId?: string | null; asOf: string; residential?: boolean },
 ): Promotion[] {
+  // Provider business promotions (the Rogers CA$600 bill credit) never apply to a residential (Xfinity) quote.
+  if (args.residential) return [];
   return all.filter((p) => {
     if (!p.active || p.provider !== args.provider) return false;
     if (p.provinces.length && !p.provinces.includes(args.province)) return false;

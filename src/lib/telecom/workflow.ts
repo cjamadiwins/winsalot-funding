@@ -207,6 +207,7 @@ export async function submitReferral(args: {
     phone: args.phone || doc.customer.phone, email: doc.customer.email,
     serviceAddress: doc.customer.serviceAddress, province: doc.province,
     quoteRef: q.ref, quotePdfAttached: true,
+    ...(doc.request?.addressType === "residential" ? { residential: true } : {}),
     consentGiven: args.consentGiven, consentRecordedAt: args.consentGiven ? args.now : null,
   };
   const problems = validateSubmission(draft);

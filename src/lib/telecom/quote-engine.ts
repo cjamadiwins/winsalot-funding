@@ -3,6 +3,7 @@ import {
   isOffered,
   itemsFor,
   providerAvailableIn,
+  type AddressType,
   type Catalogue,
   type CatalogueItem,
   type ProviderKey,
@@ -50,13 +51,13 @@ export type ProviderSelection = {
 // the new province (e.g. an Ontario-only Bell speed after switching to Alberta),
 // so the province always controls what can be quoted. Never adds anything.
 export function pruneSelectionsForProvince(
-  sel: Partial<Record<ProviderKey, ProviderSelection>>, cat: Catalogue, province: ProvinceCode, asOf: string,
+  sel: Partial<Record<ProviderKey, ProviderSelection>>, cat: Catalogue, province: ProvinceCode, asOf: string, addressType: AddressType = "commercial",
 ): Partial<Record<ProviderKey, ProviderSelection>> {
   const out: Partial<Record<ProviderKey, ProviderSelection>> = {};
   for (const provider of ["bell", "rogers", "telus"] as ProviderKey[]) {
     const s = sel[provider];
     if (!s) continue;
-    const ok = (kind: "internet" | "mobility" | "landline") => new Set(itemsFor(cat, provider, kind, province, asOf).map((i) => i.id));
+    const ok = (kind: "internet" | "mobility" | "landline") => new Set(itemsFor(cat, provider, kind, province, asOf, addressType).map((i) => i.id));
     const internet = ok("internet");
     const mobility = ok("mobility");
     out[provider] = {
@@ -78,6 +79,13 @@ export type QuoteInput = {
   currentMonthlyBillCents?: number | null;
   // yyyy-mm-dd; passed in so the engine stays pure.
   asOf: string;
+  // Service address type (default "commercial"). "residential" quotes only Rogers
+  // Xfinity Residential plans (Alberta and British Columbia).
+  addressType?: AddressType;
+  // Xfinity only: the agent chose cross-sell pricing, and whether cross-sell
+  // eligibility has been confirmed. The discount is applied ONLY when both are true.
+  xfinityCrossSell?: boolean;
+  xfinityCrossSellConfirmed?: boolean;
 };
 
 export type QuoteLine = {
@@ -150,9 +158,14 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
     if (item.promoExpires && item.promoExpires < input.asOf) { q.errors.push(`${item.name}: promotion expired ${item.promoExpires}.`); return null; }
     if (!item.provinces.includes(input.province)) { q.errors.push(`${item.name} is not available in ${input.province}.`); return null; }
     if (!isOffered(item)) { q.errors.push(`${item.name} is not offered: its pricing and availability are not yet confirmed.`); return null; }
+    const residential = input.addressType === "residential";
+    if (item.line === "xfinity" && !residential) { q.errors.push(`${item.name} requires a residential service address.`); return null; }
+    if (item.line !== "xfinity" && residential) { q.errors.push(`${item.name} is a business plan and is not offered at a residential service address.`); return null; }
     if (!item.provincesConfirmed) q.warnings.push(`${item.name}: provincial availability is not yet confirmed.`);
     q.lines.push({ itemId: item.id, label: item.name, kind: item.kind, qty, unitCents: item.monthlyCents, totalCents: item.monthlyCents * qty });
     if (item.installFeeCents != null && item.installFeeCents > 0) q.oneTimeLines.push({ label: `${item.name} - installation`, qty, cents: item.installFeeCents * qty });
+    // Xfinity: a one-time shipping fee, shown separately (taxed with the one-time charges, never in the monthly price).
+    if (item.shippingFeeCents) q.oneTimeLines.push({ label: "One-time shipping fee", qty: 1, cents: item.shippingFeeCents });
     return item;
   }
 
@@ -177,6 +190,14 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
       q.discounts.push({ label: rule.label, cents });
     }
     if (targets.length > 0 && rule.note) q.warnings.push(rule.note);
+  }
+
+  // Xfinity cross-sell: the discount is applied ONLY when cross-sell pricing was chosen AND
+  // eligibility is confirmed. Otherwise the without-cross-sell price stands.
+  for (const a of added) {
+    if (!a.item.crossSellDiscountCents || !input.xfinityCrossSell) continue;
+    if (input.xfinityCrossSellConfirmed) q.discounts.push({ label: "Rogers cross-sell discount", cents: a.item.crossSellDiscountCents * a.qty });
+    else q.warnings.push("Cross-sell pricing is not applied: cross-sell eligibility is not confirmed.");
   }
 
   const gross = q.lines.reduce((s, l) => s + l.totalCents, 0);
@@ -266,8 +287,16 @@ export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
   }
   // Side by side: only providers that have something quotable in this province
   // (e.g. no confirmed Rogers plan in Alberta -> a Bell quotation only).
+  const addressType: AddressType = input.addressType === "residential" ? "residential" : "commercial";
+  // Residential service address: Rogers Xfinity Residential only, Alberta and British Columbia.
+  if (addressType === "residential" && input.mode !== "rogers") {
+    return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: "Residential service addresses are quoted with Rogers Xfinity Residential only." };
+  }
   const providers: ProviderKey[] =
-    input.mode === "compare" ? (["bell", "rogers"] as ProviderKey[]).filter((p) => providerAvailableIn(cat, p, input.province, input.asOf)) : [input.mode];
+    input.mode === "compare" ? (["bell", "rogers"] as ProviderKey[]).filter((p) => providerAvailableIn(cat, p, input.province, input.asOf, addressType)) : [input.mode];
+  if (addressType === "residential" && !providerAvailableIn(cat, "rogers", input.province, input.asOf, "residential")) {
+    return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `Rogers Xfinity Residential is offered in Alberta and British Columbia only, not ${input.province}.` };
+  }
   if (providers.length === 0) return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `No plans are available to quote in ${input.province}.` };
   let truncated = false;
   const quotes = providers.flatMap((p) => {

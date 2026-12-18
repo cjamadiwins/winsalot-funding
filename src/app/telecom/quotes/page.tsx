@@ -28,7 +28,7 @@ function listHref(key: string, sp: { provider?: string }, leadId?: string): stri
   return `/telecom/quotes${qs ? `?${qs}` : ""}`;
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string; lead?: string; revise?: string; show?: string; ok?: string; error?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ provider?: string; lead?: string; revise?: string; address?: string; show?: string; ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const filter = parseProviderFilter(sp.provider);
   await requireTelecomUser();
@@ -61,6 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       revise = {
         id: data.id as string, ref: doc.ref, province: doc.request.province, mode: doc.request.mode, selections: doc.request.selections,
         customer: doc.customer, leadId: (data.lead_id as string) ?? null, currentMonthlyBillCents: doc.request.currentMonthlyBillCents ?? null,
+        addressType: doc.request.addressType, xfinityCrossSell: doc.request.xfinityCrossSell, xfinityCrossSellConfirmed: doc.request.xfinityCrossSellConfirmed,
       };
     }
   }
@@ -80,7 +81,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       <FilterNote filter={filter} />
       {lead && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Preparing a quotation for <b>{lead.customer.businessName}</b>. Customer details were filled in from the lead; the quotation will be saved to this lead&apos;s history.</p>}
       {revise && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Revising <b>{revise.ref}</b>. Saving creates a new quotation; the original stays in the history unchanged.</p>}
-      <QuoteBuilder key={revise?.id ?? lead?.id ?? "new"} initialMode={filter === "all" ? "compare" : filter} promotions={promotions} lead={lead} revise={revise} />
+      <QuoteBuilder key={revise?.id ?? lead?.id ?? "new"} initialAddressType={sp.address === "residential" ? "residential" : "commercial"} initialMode={filter === "all" ? "compare" : filter} promotions={promotions} lead={lead} revise={revise} />
       <section className="mt-8 overflow-x-auto rounded-xl border bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
           <h2 className="text-sm font-semibold">{lead ? "Quotation history for this lead" : "Saved quotations"}</h2>
