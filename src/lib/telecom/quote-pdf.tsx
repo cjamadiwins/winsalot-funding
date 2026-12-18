@@ -3,7 +3,7 @@ import { Document, Page, Text, View, Image, Link, StyleSheet, renderToBuffer } f
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN, TELECOM_PHONE_DISPLAY, TELECOM_PHONE_HREF, TELECOM_PHONE_LINE } from "./config";
+import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN, TELECOM_PHONE_DISPLAY, TELECOM_PHONE_HREF, TELECOM_PHONE_LINE } from "./config";
 import { dealerNoticeFor, standardBrandLines, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
@@ -35,8 +35,8 @@ const s = StyleSheet.create({
 });
 
 const logoCache = new Map<string, { data: Buffer; format: "jpg" }>();
-function logoSource(provider: QuoteDocProvider["provider"]) {
-  const asset = TELECOM_LOGO_ASSETS[provider];
+function logoSource(provider: QuoteDocProvider["provider"], brand?: "xfinity") {
+  const asset = brand === "xfinity" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_ASSETS[provider];
   if (!asset) return null;
   let hit = logoCache.get(asset);
   if (!hit) {
@@ -47,14 +47,16 @@ function logoSource(provider: QuoteDocProvider["provider"]) {
 }
 
 function Provider({ p }: { p: QuoteDocProvider }) {
-  const logo = logoSource(p.provider);
+  const logo = logoSource(p.provider, p.brand);
+  const logoH = p.brand === "xfinity" ? 44 : 26;
+  const logoW = logoH * (p.brand === "xfinity" ? ROGERS_XFINITY_LOGO_ASPECT : TELECOM_LOGO_ASPECT[p.provider]);
   return (
     <View wrap={false}>
       {logo ? (
         // Original-colour logo on white, with the provider accent as a rule - never recoloured.
         <View style={[s.provBar, { backgroundColor: "#ffffff", borderBottomWidth: 2, borderBottomColor: p.accent, paddingHorizontal: 0 }]}>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image src={logo} style={[s.provLogo, { width: 26 * TELECOM_LOGO_ASPECT[p.provider] }]} />
+          <Image src={logo} style={[s.provLogo, { height: logoH, width: logoW }]} />
           <Text style={[s.provName, { color: p.accent }]}>{p.providerName}</Text>
           {p.provider === "telus" ? <View style={{ position: "absolute", left: 0, right: 0, bottom: -2, height: 2, backgroundColor: TELUS_GREEN }} /> : null}
         </View>

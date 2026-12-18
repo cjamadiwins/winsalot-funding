@@ -32,7 +32,11 @@ export const TELECOM_PROVIDERS: Record<
 // Rogers Xfinity Residential (Alberta and British Columbia): shown on residential
 // quotes, emails, PDFs, referrals and orders. Rogers red and the Rogers logo; no
 // separate Xfinity artwork has been supplied.
-export const ROGERS_XFINITY_NAME = "Rogers Xfinity Residential";
+export const ROGERS_XFINITY_NAME = "Rogers Xfinity Residential Internet";
+// Official Rogers Xfinity logo (margins trimmed, colours and proportions untouched).
+// Used ONLY for Rogers residential internet in AB/BC; every other Rogers service keeps the Rogers logo.
+export const ROGERS_XFINITY_LOGO_ASSET = "/telecom-logos/rogers-xfinity-logo.jpg";
+export const ROGERS_XFINITY_LOGO_ASPECT = 800 / 285;
 export const ROGERS_XFINITY_NOTICE =
   "Rogers Xfinity Residential is for internet and TV service at a residential address, including eligible home-based businesses. Service availability, eligibility and terms are confirmed by Rogers.";
 export const ROGERS_XFINITY_CROSS_SELL_NOTE =

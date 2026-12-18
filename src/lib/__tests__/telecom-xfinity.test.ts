@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, TELECOM_LOGO_ASSETS } from "@/lib/telecom/config";
+import { renderQuotePdf } from "@/lib/telecom/quote-pdf";
 import { itemsFor, MOCK_CATALOGUE, xfinityId } from "@/lib/telecom/catalogue";
 import { buildQuote, pruneSelectionsForProvince, type QuoteInput } from "@/lib/telecom/quote-engine";
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, quoteEmailSubject, validateCustomer } from "@/lib/telecom/quote-document";
@@ -91,7 +94,7 @@ describe("Rogers Xfinity Residential documents", () => {
   it("quote, PDF data, email and text agree and carry the right branding", () => {
     const d = doc("BC", id, true, true);
     const p = d.providers[0];
-    expect(p.providerName).toBe("Rogers Xfinity Residential");
+    expect(p.providerName).toBe("Rogers Xfinity Residential Internet");
     expect(p.residentialNotice).toBeTruthy();
     expect(p.benefits).toBeUndefined(); // no modem / installation business offer
     expect(p.credits.filter((c) => c.applied)).toEqual([]);
@@ -106,7 +109,7 @@ describe("Rogers Xfinity Residential documents", () => {
       expect(out).toMatch(/shipping/i);
       expect(out).not.toMatch(/\$600|36-month/i);
     }
-    expect(quoteEmailSubject(d)).toBe("Your Rogers Xfinity Residential Quotation WQ-2026-000001");
+    expect(quoteEmailSubject(d)).toBe("Your Rogers Xfinity Residential Internet Quotation WQ-2026-000001");
   });
   it("business name is optional for residential only", () => {
     expect(validateCustomer(customer, true)).toEqual([]);
@@ -135,5 +138,35 @@ describe("Rogers Xfinity Residential request parsing and referral", () => {
     expect(m.subject).toMatch(/\[ROGERS XFINITY\].*Rogers Xfinity Residential/);
     expect(m.body).toMatch(/Service address type: Residential/);
     expect(m.body).not.toMatch(/commission/i);
+  });
+});
+
+describe("Rogers Xfinity logo", () => {
+  const jpegSize = (b: Buffer) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) { i++; continue; } const m = b[i + 1]; if (m === 0xc0 || m === 0xc2) return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) }; i += 2 + b.readUInt16BE(i + 2); } throw new Error("no SOF"); };
+  it("is present and its recorded proportions match the file (not stretched)", () => {
+    expect(existsSync(`public${ROGERS_XFINITY_LOGO_ASSET}`)).toBe(true);
+    const { w, h } = jpegSize(readFileSync(`public${ROGERS_XFINITY_LOGO_ASSET}`));
+    expect(w / h).toBeCloseTo(ROGERS_XFINITY_LOGO_ASPECT, 2);
+  });
+  for (const province of ["AB", "BC"] as const) {
+    it(`${province} residential quote uses the Xfinity logo in the email and PDF`, async () => {
+      const d = doc(province, xfinityId(500, "essentials"), true, true);
+      expect(d.providers[0].brand).toBe("xfinity");
+      const html = buildQuoteEmailHtml(d, "Agent", { siteUrl: "https://example.com" });
+      expect(html).toContain("https://example.com/telecom-logos/rogers-xfinity-logo.jpg");
+      expect(html).not.toContain(TELECOM_LOGO_ASSETS.rogers!);
+      expect(html).toContain("Rogers Xfinity Residential Internet");
+      const pdf = await renderQuotePdf(d);
+      expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
+      expect((pdf.toString("latin1").match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    });
+  }
+  it("business Rogers quotes keep the standard Rogers logo", () => {
+    const id = itemsFor(MOCK_CATALOGUE, "rogers", "internet", "ON", "2026-12-18")[0].id;
+    const d = buildQuoteDocument({ ref: "WQ-1", issuedOn: "2026-12-18", validityDays: 30, customer: { ...customer, businessName: "Acme" }, input: { province: "ON", mode: "rogers", selections: { rogers: { internetId: id } }, asOf: "2026-12-18" }, catalogue: MOCK_CATALOGUE, promotions: DEFAULT_PROMOTIONS });
+    expect(d.providers[0].brand).toBeUndefined();
+    const html = buildQuoteEmailHtml(d, "Agent", { siteUrl: "https://example.com" });
+    expect(html).toContain(TELECOM_LOGO_ASSETS.rogers!);
+    expect(html).not.toContain("xfinity-logo");
   });
 });
