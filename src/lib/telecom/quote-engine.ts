@@ -9,8 +9,12 @@ import {
   type ProviderKey,
   type ProvinceCode,
   type TelusMobilityPlanType,
+  TELUS_MOBILITY_DEVICE_MAX_LINES,
   TELUS_MOBILITY_IDS,
   TELUS_MOBILITY_MAX_LINES,
+  TELUS_MOBILITY_QUEBEC_NOTICE,
+  TELUS_MOBILITY_STANDBY_EXEMPT,
+  taxRateConfirmedFor,
   TELUS_MOBILITY_PLAN_LABELS,
 } from "./catalogue";
 
@@ -175,6 +179,8 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
     if (tm.plan !== "byod" && tm.plan !== "device") { q.errors.push("Choose BYOD or a Device Plan."); return; }
     const n = tm.lines;
     if (!Number.isInteger(n) || n < 1 || n > TELUS_MOBILITY_MAX_LINES) { q.errors.push(`Number of lines must be a whole number from 1 to ${TELUS_MOBILITY_MAX_LINES}.`); return; }
+    if (tm.plan === "device" && n > TELUS_MOBILITY_DEVICE_MAX_LINES) { q.errors.push(`Device Plans are limited to ${TELUS_MOBILITY_DEVICE_MAX_LINES} lines until pricing for 3 or more lines is confirmed.`); return; }
+    if (input.province === "QC") q.warnings.push(TELUS_MOBILITY_QUEBEC_NOTICE);
     const ids = tm.plan === "byod" ? [TELUS_MOBILITY_IDS.byodFirst, TELUS_MOBILITY_IDS.byodAdditional] : [TELUS_MOBILITY_IDS.deviceFirst, TELUS_MOBILITY_IDS.deviceAdditional];
     const first = addLine(ids[0], 1);
     if (first) added.push({ item: first, qty: 1 });
@@ -254,7 +260,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   const rate = cat.taxRates.find((t) => t.province === input.province);
   if (!rate) q.errors.push(`No tax rate configured for ${input.province}.`);
   else {
-    if (!rate.confirmed) q.warnings.push(`${input.province} tax rates are not yet confirmed by an administrator.`);
+    if (!taxRateConfirmedFor(rate, provider)) q.warnings.push(`${input.province} tax rates are not yet confirmed by an administrator.`);
     if (cat.settings.priceTaxTreatment === "inclusive") q.warnings.push("Prices are treated as tax-inclusive; no tax added.");
     else {
       for (const c of rate.components) q.taxes.push({ name: c.name, cents: pct(q.subtotalCents, c.rateBps) });
@@ -334,7 +340,7 @@ export function expandOptions(sel: ProviderSelection, cat: Catalogue): ProviderS
 }
 
 export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
-  if (!QUOTE_PROVINCE_CODES.includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
+  if (!QUOTE_PROVINCE_CODES.includes(input.province) || (cat.settings.standbyProvinces.includes(input.province) && !(input.mode === "telusmobility" && TELUS_MOBILITY_STANDBY_EXEMPT.includes(input.province)))) {
     return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `${input.province} is not open for quoting.` };
   }
   // Side by side: only providers that have something quotable in this province
@@ -362,7 +368,7 @@ export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
     const [b, r] = quotes;
     cheaper = b.monthlyTotalCents === r.monthlyTotalCents ? "tie" : b.monthlyTotalCents < r.monthlyTotalCents ? "bell" : "rogers";
   }
-  const taxConfirmed = cat.taxRates.some((t) => t.province === input.province && t.confirmed) && cat.settings.priceTaxTreatmentConfirmed;
+  const taxConfirmed = quotes.length > 0 && quotes.every((q) => taxRateConfirmedFor(cat.taxRates.find((t) => t.province === input.province), q.provider)) && cat.settings.priceTaxTreatmentConfirmed;
   const issuable = taxConfirmed && quotes.every((q) => q.errors.length === 0 && q.lines.length > 0);
   return {
     province: input.province, quotes, cheaper, disclaimer: QUOTE_DISCLAIMER, issuable, ...(truncated ? { truncated } : {}),

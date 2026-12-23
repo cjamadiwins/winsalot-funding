@@ -108,7 +108,7 @@ describe("documents, email and PDF", () => {
     for (const b of [t, h]) {
       expect(b).toContain(ALTERNATIVES_NOTE);
       expect(b).toContain("Option 2 of 2");
-      expect(b).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+      expect(b).toContain("Bell, Rogers and TELUS Sales Partner");
     }
     expect(QUOTE_FOOTER_LINES[0]).toBe("Winsalot Corp.");
     expect(t).not.toMatch(/commission/i);
@@ -207,7 +207,7 @@ describe("saved quotations filter and branding for all three quotation types", (
     it(`${mode}: email text, HTML and PDF carry the standard brand lines`, async () => {
       const d = { ...doc(mode, selections), isPreview: false, previewReason: null };
       expect(d.mode).toBe(mode);
-      const line = "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.";
+      const line = "Bell, Rogers and TELUS Sales Partner";
       expect(buildQuoteEmailText(d, "A").body).toContain(line);
       expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain(line);
       expect(d.brandLines).toContain(line);

@@ -4,8 +4,8 @@ import { useState } from "react";
 import ProviderLogo from "./ProviderLogo";
 import PromotionBanner, { LandlineCreditBanner } from "./PromotionBanner";
 import ServiceAvailabilityChecker, { ServiceAvailabilityButton, TelusAvailabilityButtons, TelusFibreAvailabilityButton } from "./ServiceAvailabilityChecker";
-import { formatCents, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, rogersWestId, ROGERS_WEST_PROVINCES, TELUS_MOBILITY_IDS, TELUS_MOBILITY_MAX_LINES, TELUS_MOBILITY_PLAN_LABELS, XFINITY_PROVINCES, type AddressType, type TelusMobilityPlanType, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
-import { buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode, type TelusMobilitySelection } from "@/lib/telecom/quote-engine";
+import { formatCents, isProvinceOnStandby, itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, quotableProvincesFor, rogersWestId, ROGERS_WEST_PROVINCES, TELUS_MOBILITY_DEVICE_MAX_LINES, TELUS_MOBILITY_IDS, TELUS_MOBILITY_MAX_LINES, TELUS_MOBILITY_PLAN_LABELS, XFINITY_PROVINCES, type AddressType, type TelusMobilityPlanType, type CatalogueItem, type ProviderKey, type ProvinceCode } from "@/lib/telecom/catalogue";
+import { QUOTE_PROVINCE_CODES, buildQuote, pruneSelectionsForProvince, type ProviderQuote, type ProviderSelection, type QuoteMode, type TelusMobilitySelection } from "@/lib/telecom/quote-engine";
 import { ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_NOTICE, TELECOM_INTERNET_BENEFITS, TELECOM_PROVIDERS, TELUS_GREEN, TELUS_MOBILITY_BYOD_NOTE, TELUS_MOBILITY_NOTICE, TELUS_RESIDENTIAL_NOTICE } from "@/lib/telecom/config";
 import { saveQuoteAction } from "@/app/telecom/actions";
 import { ALTERNATIVES_NOTE, BILL_CREDIT_NOT_DEDUCTED_NOTE, ROGERS_BUNDLE_NOTICE } from "@/lib/telecom/quote-document";
@@ -13,7 +13,9 @@ import { applicablePromotions, oneTimeBillCreditText, oneTimeCreditText, type Pr
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, type QuoteCustomer } from "@/lib/telecom/quote-document";
 
 const TODAY = new Date().toISOString().slice(0, 10);
-const PROVINCES: ProvinceCode[] = quotableProvinces(MOCK_CATALOGUE);
+// Generally open provinces plus any standby province TELUS Business Mobility is exempt for (Quebec).
+// Quebec stays unavailable for every other service (see provinceOpen below).
+const PROVINCES: ProvinceCode[] = QUOTE_PROVINCE_CODES.filter((p) => quotableProvinces(MOCK_CATALOGUE).includes(p) || quotableProvincesFor(MOCK_CATALOGUE, "telusmobility").includes(p));
 
 export type QuoteLeadPrefill = { id: string; province: ProvinceCode | null; customer: QuoteCustomer };
 // A saved quotation being revised: its inputs are loaded and saving creates a NEW quotation.
@@ -45,10 +47,12 @@ export default function QuoteBuilder({ initialMode = "compare", initialAddressTy
   const addressFields = residential ? { addressType: "residential" as const, xfinityCrossSell: xCross, xfinityCrossSellConfirmed: xCross && xCrossConfirmed } : {};
   const [chosenMode, setMode] = useState<QuoteMode>(revise?.mode ?? initialMode);
   // Rogers plans appear only where pricing and availability are confirmed (Ontario, Alberta and British Columbia).
-  const rogersAvailable = providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
+  // A province on admin standby (Quebec) stays closed to every service except TELUS Business Mobility.
+  const provinceOpen = !isProvinceOnStandby(MOCK_CATALOGUE, province);
+  const rogersAvailable = provinceOpen && providerAvailableIn(MOCK_CATALOGUE, "rogers", province, TODAY);
   // TELUS (Alberta and British Columbia) is an alternative where Bell or Rogers is unavailable.
-  const telusAvailable = providerAvailableIn(MOCK_CATALOGUE, "telus", province, TODAY);
-  const bellAvailable = providerAvailableIn(MOCK_CATALOGUE, "bell", province, TODAY);
+  const telusAvailable = provinceOpen && providerAvailableIn(MOCK_CATALOGUE, "telus", province, TODAY);
+  const bellAvailable = provinceOpen && providerAvailableIn(MOCK_CATALOGUE, "bell", province, TODAY);
   // TELUS Business Mobility: nationwide, every province and territory.
   const mobilityAvailable = providerAvailableIn(MOCK_CATALOGUE, "telusmobility", province, TODAY);
   // Resolve the quote type against what is quotable in the province (e.g. Saskatchewan and
@@ -506,20 +510,21 @@ function PlanFeatures({ item }: { item: CatalogueItem }) {
 // engine prices the first line and additional lines from the catalogue.
 function TelusMobilityPlanControls({ value, onChange }: { value: TelusMobilitySelection; onChange: (v: TelusMobilitySelection) => void }) {
   const byod = value.plan === "byod";
+  const maxLines = byod ? TELUS_MOBILITY_MAX_LINES : TELUS_MOBILITY_DEVICE_MAX_LINES;
   const price = (id: string) => formatCents(MOCK_CATALOGUE.items.find((i) => i.id === id)?.monthlyCents ?? 0);
   return (
     <div className="space-y-3 rounded-md bg-slate-50 p-2 text-xs" data-telus-mobility-controls>
       <div role="group" aria-label="TELUS Mobility plan type" className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-slate-600">Plan</span>
         {(["byod", "device"] as TelusMobilityPlanType[]).map((t) => (
-          <button key={t} type="button" aria-pressed={value.plan === t} onClick={() => onChange({ ...value, plan: t, devices: t === "byod" ? [] : value.devices })}
+          <button key={t} type="button" aria-pressed={value.plan === t} onClick={() => onChange({ ...value, plan: t, lines: t === "device" ? Math.min(value.lines, TELUS_MOBILITY_DEVICE_MAX_LINES) : value.lines, devices: t === "byod" ? [] : trimDevices(value.devices ?? [], Math.min(value.lines, TELUS_MOBILITY_DEVICE_MAX_LINES)) })}
             className={`rounded-md border px-2 py-1 ${value.plan === t ? "bg-slate-900 text-white" : "bg-white"}`}>{TELUS_MOBILITY_PLAN_LABELS[t]}</button>
         ))}
       </div>
       <label className="flex items-center gap-2">
         <span className="font-semibold text-slate-600">Number of lines</span>
-        <input type="number" min={1} max={TELUS_MOBILITY_MAX_LINES} value={value.lines} aria-label="TELUS Mobility lines" className="w-20 rounded-md border px-2 py-1"
-          onChange={(e) => onChange({ ...value, lines: Math.max(1, Math.min(TELUS_MOBILITY_MAX_LINES, Math.floor(Number(e.target.value)) || 1)) })} />
+        <input type="number" min={1} max={maxLines} value={value.lines} aria-label="TELUS Mobility lines" className="w-20 rounded-md border px-2 py-1"
+          onChange={(e) => { const n = Math.max(1, Math.min(maxLines, Math.floor(Number(e.target.value)) || 1)); onChange({ ...value, lines: n, devices: trimDevices(value.devices ?? [], n) }); }} />
       </label>
       <ul className="space-y-0.5 text-slate-700">
         {byod ? (
@@ -530,11 +535,11 @@ function TelusMobilityPlanControls({ value, onChange }: { value: TelusMobilitySe
         ) : (
           <>
             <li>First line: {price(TELUS_MOBILITY_IDS.deviceFirst)}/month - 160 GB Canada-USA</li>
-            <li>Second and additional lines: {price(TELUS_MOBILITY_IDS.deviceAdditional)}/month each - 120 GB Canada-wide</li>
+            <li>Second line: {price(TELUS_MOBILITY_IDS.deviceAdditional)}/month - 120 GB Canada-wide</li>
           </>
         )}
       </ul>
-      {byod && <p className="text-slate-600">{TELUS_MOBILITY_BYOD_NOTE}</p>}
+      {byod ? <p className="text-slate-600">{TELUS_MOBILITY_BYOD_NOTE}</p> : <p className="text-slate-600">Device Plans are limited to {TELUS_MOBILITY_DEVICE_MAX_LINES} lines until pricing for 3 or more lines is confirmed.</p>}
     </div>
   );
 }
@@ -562,4 +567,15 @@ function TelusMobilityDevices({ value, onChange }: { value: TelusMobilitySelecti
       {total !== value.lines && <p className="text-xs text-amber-800">Select a device for each line to complete the quotation.</p>}
     </div>
   );
+}
+
+// Keeps the device total within the number of lines (extra devices are dropped from the end).
+function trimDevices(devices: { deviceId: string; qty: number }[], lines: number): { deviceId: string; qty: number }[] {
+  let left = lines;
+  const out: { deviceId: string; qty: number }[] = [];
+  for (const d of devices) {
+    const q = Math.min(d.qty, left);
+    if (q > 0) { out.push({ ...d, qty: q }); left -= q; }
+  }
+  return out;
 }

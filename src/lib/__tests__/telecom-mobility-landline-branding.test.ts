@@ -20,7 +20,7 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 describe("standard Winsalot branding", () => {
   it("is exactly the three approved footer lines", () => {
-    expect([...QUOTE_FOOTER_LINES]).toEqual(["Winsalot Corp.", "647-300-1270", "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner."]);
+    expect([...QUOTE_FOOTER_LINES]).toEqual(["Winsalot Corp.", "On behalf of Sarsh Solutions", "Bell, Rogers and TELUS Sales Partner", "647-300-1270"]);
   });
   it("never calls Winsalot an authorized reseller or dealer", () => {
     expect(TELECOM_NOT_DEALER_NOTICE).toMatch(/not presented as a directly authorized Bell or Rogers dealer or reseller/);

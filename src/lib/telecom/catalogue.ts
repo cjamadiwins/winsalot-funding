@@ -106,7 +106,9 @@ export type BundleRule = {
 // 1300 = 13.00%. Fractional basis points are allowed (QST 9.975% = 997.5).
 // Fractional basis points are allowed (QST 9.975% = 997.5).
 export type TaxComponent = { name: string; rateBps: number };
-export type TaxRate = { province: ProvinceCode; components: TaxComponent[]; confirmed: boolean };
+// `confirmedFor`: providers for which this (otherwise unconfirmed) rate may be used on an issued quote.
+export type TaxRate = { province: ProvinceCode; components: TaxComponent[]; confirmed: boolean; confirmedFor?: ProviderKey[] };
+export const taxRateConfirmedFor = (rate: TaxRate | undefined, provider: ProviderKey): boolean => !!rate && (rate.confirmed || !!rate.confirmedFor?.includes(provider));
 
 export type CatalogueSettings = {
   // Whether the supplied price sheet is before or after tax is UNCONFIRMED.
@@ -293,10 +295,15 @@ function telusPlan(id: string, name: string, monthlyCents: number, regularCents:
 //   BYOD         first line $40 (160 GB Canada-USA); additional lines $35 (120 GB Canada-wide)
 //   Device Plan  first line $55 (160 GB Canada-USA); second line $50 (120 GB Canada-wide)
 //   Devices      Apple iPhone 17 $15/month; Google Pixel 11 $0/month
-// ASSUMPTION (to confirm with TELUS): the supplied sheet prices the Device Plan "second line"
-// only. The $50 price is applied to every line after the first, mirroring BYOD "additional lines".
+// Device Plans are limited to TELUS_MOBILITY_DEVICE_MAX_LINES (2) lines: the supplied sheet has
+// no price for a third or later line, and none is assumed.
 export const TELUS_MOBILITY_PROVINCES: ProvinceCode[] = ["ON", "AB", "BC", "SK", "MB", "QC", "NB", "NL", "NS", "PE", "YT", "NT", "NU"];
-export const TELUS_MOBILITY_MAX_LINES = 20;
+export const TELUS_MOBILITY_MAX_LINES = 20; // BYOD
+export const TELUS_MOBILITY_DEVICE_MAX_LINES = 2; // Device Plan: pricing for 3+ lines is not confirmed
+// Quebec is on admin standby for every other service. TELUS Business Mobility may be quoted there,
+// subject to confirmed TELUS partner eligibility (a notice is added to every such quote).
+export const TELUS_MOBILITY_STANDBY_EXEMPT: ProvinceCode[] = ["QC"];
+export const TELUS_MOBILITY_QUEBEC_NOTICE = "Quebec: TELUS Business Mobility availability is subject to confirmed TELUS partner eligibility.";
 export type TelusMobilityPlanType = "byod" | "device";
 export const TELUS_MOBILITY_PLAN_LABELS: Record<TelusMobilityPlanType, string> = { byod: "Bring Your Own Device (BYOD)", device: "Device Plan" };
 export const TELUS_MOBILITY_IDS = {
@@ -337,7 +344,7 @@ function telusMobilityItems(): CatalogueItem[] {
     telusMobilityItem(TELUS_MOBILITY_IDS.byodFirst, "mobility", "TELUS Mobility BYOD - first line", 4000, { dataGb: 160, coverage: "Canada-USA", features: first }),
     telusMobilityItem(TELUS_MOBILITY_IDS.byodAdditional, "mobility", "TELUS Mobility BYOD - additional line", 3500, { dataGb: 120, coverage: "Canada-wide", features: additional }),
     telusMobilityItem(TELUS_MOBILITY_IDS.deviceFirst, "mobility", "TELUS Mobility Device Plan - first line", 5500, { dataGb: 160, coverage: "Canada-USA", features: first }),
-    telusMobilityItem(TELUS_MOBILITY_IDS.deviceAdditional, "mobility", "TELUS Mobility Device Plan - additional line", 5000, { dataGb: 120, coverage: "Canada-wide", features: additional, notes: "Supplied price is for the second line; applied to every line after the first (to be confirmed with TELUS)." }),
+    telusMobilityItem(TELUS_MOBILITY_IDS.deviceAdditional, "mobility", "TELUS Mobility Device Plan - second line", 5000, { dataGb: 120, coverage: "Canada-wide", features: additional, notes: "Device Plans are limited to two lines until pricing for three or more lines is confirmed." }),
     telusMobilityItem(TELUS_MOBILITY_IDS.iphone17, "device", "Apple iPhone 17", 1500),
     telusMobilityItem(TELUS_MOBILITY_IDS.pixel11, "device", "Google Pixel 11", 0),
   ];
@@ -585,6 +592,8 @@ export const MOCK_CATALOGUE: Catalogue = {
         { name: "QST", rateBps: 997.5 },
       ],
       confirmed: false,
+      // Statutory rates, usable for TELUS Business Mobility only (Quebec stays on standby for all else).
+      confirmedFor: ["telusmobility"],
     },
   ],
   // Prices are before tax (the Winsalot quotation template states "Monthly cost
@@ -603,6 +612,13 @@ export function activateProvince(cat: Catalogue, province: ProvinceCode): Catalo
 }
 
 // Provinces open for quoting right now.
+// Provinces open for a given provider: the generally open ones plus any standby province that
+// provider is explicitly exempt for. Other providers' provincial restrictions are unchanged.
+export function quotableProvincesFor(cat: Catalogue, provider: ProviderKey): ProvinceCode[] {
+  const open = quotableProvinces(cat);
+  return provider === "telusmobility" ? [...open, ...TELUS_MOBILITY_STANDBY_EXEMPT.filter((p) => !open.includes(p))] : open;
+}
+
 export function quotableProvinces(cat: Catalogue): ProvinceCode[] {
   return (["ON", "AB", "BC", "SK", "MB", "QC", "NB", "NL", "NS", "PE", "YT", "NT", "NU"] as ProvinceCode[]).filter((p) => !isProvinceOnStandby(cat, p));
 }

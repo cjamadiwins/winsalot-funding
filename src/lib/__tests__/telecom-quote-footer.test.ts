@@ -6,7 +6,7 @@ import { QUOTE_FOOTER_LINES, quoteFooterHtml, quoteFooterText } from "../telecom
 import { renderQuotePdf } from "../telecom/quote-pdf";
 import type { QuoteInput } from "../telecom/quote-engine";
 
-const FOOTER = ["Winsalot Corp.", "647-300-1270", "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner."];
+const FOOTER = ["Winsalot Corp.", "On behalf of Sarsh Solutions", "Bell, Rogers and TELUS Sales Partner", "647-300-1270"];
 const AS_OF = "2026-12-23";
 const customer = { businessName: "Test Co", contactName: "Pat", email: "p@test.invalid", phone: "", serviceAddress: "1 Test St", city: "X" };
 const mk = (province: ProvinceCode, input: Omit<QuoteInput, "province" | "asOf">, extra: { telusBusinessConfirmed?: boolean } = {}): QuoteDocument =>
@@ -30,15 +30,15 @@ const CASES: [string, QuoteDocument][] = [
 describe("shared quote footer", () => {
   it("is the one approved wording", () => {
     expect([...QUOTE_FOOTER_LINES]).toEqual(FOOTER);
-    expect(quoteFooterText()).toEqual(FOOTER);
-    expect(quoteFooterHtml((v) => v)).toBe('Winsalot Corp.<br><a href="tel:+16473001270" style="color:inherit;text-decoration:underline">647-300-1270</a><br>' + FOOTER[2]);
+    expect(quoteFooterText()).toEqual(["Winsalot Corp.", "", ...FOOTER.slice(1)]);
+    expect(quoteFooterHtml((v) => v)).toBe('Winsalot Corp.<br><br>On behalf of Sarsh Solutions<br>Bell, Rogers and TELUS Sales Partner<br><a href="tel:+16473001270" style="color:inherit;text-decoration:underline">647-300-1270</a>');
   });
   for (const [name, doc] of CASES) {
     it(`${name}: identical footer in the document, plain-text email, HTML email and PDF`, async () => {
       expect(doc.providers.length).toBeGreaterThan(0);
-      expect(doc.brandLines).toEqual(FOOTER);
+      expect(doc.brandLines).toEqual(quoteFooterText());
       const text = buildQuoteEmailText(doc, "Agent").body;
-      expect(text).toContain(FOOTER.join("\n"));
+      expect(text).toContain(quoteFooterText().join("\n"));
       const html = buildQuoteEmailHtml(doc, "Agent", { siteUrl: "https://x.test" });
       expect(html).toContain(quoteFooterHtml((v) => v.replace(/&/g, "&amp;")));
       expect(html).not.toContain("Business Telecommunications Solutions");
@@ -47,7 +47,7 @@ describe("shared quote footer", () => {
       if (hasPdftotext) {
         const t = pdfText(pdf);
         for (const l of FOOTER) expect(t).toContain(l);
-        expect(t).not.toContain("a Bell and Rogers sales partner");
+        expect(t).not.toContain("Prepared on behalf");
       }
     }, 30000);
   }

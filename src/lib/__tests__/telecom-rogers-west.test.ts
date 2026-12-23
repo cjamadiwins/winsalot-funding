@@ -100,7 +100,7 @@ describe("customer-facing Rogers western quotes", () => {
     expect(html).toMatch(/color:#15803d">CA\$600\.00 one-time bill credit applied to your bill/);
     expect(html).toContain("/telecom-logos/rogers-logo.jpg");
     expect(html).toContain("tel:+16473001270");
-    expect(text).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    expect(text).toContain("Bell, Rogers and TELUS Sales Partner");
     expect(text).toContain("647-300-1270");
     expect(canEmailQuote({ ...d, isPreview: false, previewReason: null }).ok).toBe(true);
     const pdf = await renderQuotePdf(d);

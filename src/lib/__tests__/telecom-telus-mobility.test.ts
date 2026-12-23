@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { itemsFor, MOCK_CATALOGUE, providerAvailableIn, TELUS_MOBILITY_IDS, TELUS_MOBILITY_PROVINCES, type ProvinceCode } from "../telecom/catalogue";
+import { itemsFor, MOCK_CATALOGUE, providerAvailableIn, quotableProvinces, quotableProvincesFor, TELUS_MOBILITY_IDS, TELUS_MOBILITY_PROVINCES, TELUS_MOBILITY_QUEBEC_NOTICE, type ProvinceCode } from "../telecom/catalogue";
 import { TELECOM_LOGO_ASSETS, TELECOM_PROVIDERS } from "../telecom/config";
 import { QUOTE_FOOTER_LINES } from "../telecom/quote-footer";
 import { buildQuote, type TelusMobilitySelection } from "../telecom/quote-engine";
@@ -36,12 +36,27 @@ describe("TELUS Mobility catalogue", () => {
     const q = first("ON", { plan: "byod", lines: 3 });
     expect([q.termMonths, q.credits, q.discounts, q.oneTimeTotalCents]).toEqual([null, [], [], 0]);
   });
-  it("is offered in every province and territory; Quebec follows the existing admin standby gate", () => {
+  it("is offered in every province and territory, including Quebec (exempt from the standby gate for TELUS Mobility only)", () => {
     expect(TELUS_MOBILITY_PROVINCES).toHaveLength(13);
     for (const p of TELUS_MOBILITY_PROVINCES) expect(providerAvailableIn(MOCK_CATALOGUE, "telusmobility", p, AS_OF)).toBe(true);
-    const qc = quote("QC", { plan: "byod", lines: 1 });
-    expect(qc.quotes).toEqual([]);
-    expect(qc.notice).toMatch(/not open/);
+    const qc = quote("QC", { plan: "byod", lines: 2 });
+    const q = qc.quotes[0];
+    expect(q.errors).toEqual([]);
+    expect(q.taxes.map((t) => [t.name, t.cents])).toEqual([["GST", 375], ["QST", 748]]); // 5% and 9.975% of $75.00
+    expect(q.monthlyTotalCents).toBe(7500 + 375 + 748);
+    expect(q.warnings).toContain(TELUS_MOBILITY_QUEBEC_NOTICE);
+    expect(qc.issuable).toBe(true);
+  });
+  it("Quebec stays closed for Bell, Rogers, TELUS Internet and side-by-side quotes", () => {
+    const base = { province: "QC" as const, asOf: AS_OF };
+    expect(buildQuote({ ...base, mode: "bell", selections: { bell: { internetId: "bell-qc-1000" } } }, MOCK_CATALOGUE).quotes).toEqual([]);
+    expect(buildQuote({ ...base, mode: "rogers", selections: { rogers: { internetId: "rogers-1500-fttb" } } }, MOCK_CATALOGUE).quotes).toEqual([]);
+    expect(buildQuote({ ...base, mode: "telus", selections: { telus: { internetId: "telus-internet-50" } } }, MOCK_CATALOGUE).quotes).toEqual([]);
+    expect(buildQuote({ ...base, mode: "compare", selections: { bell: { internetId: "bell-qc-1000" } } }, MOCK_CATALOGUE).issuable).toBe(false);
+    expect(quotableProvinces(MOCK_CATALOGUE)).not.toContain("QC");
+    expect(MOCK_CATALOGUE.taxRates.find((t) => t.province === "QC")?.confirmed).toBe(false);
+    expect(quotableProvincesFor(MOCK_CATALOGUE, "telusmobility")).toContain("QC");
+    expect(quotableProvincesFor(MOCK_CATALOGUE, "bell")).not.toContain("QC");
   });
 });
 
@@ -65,6 +80,14 @@ describe("TELUS Mobility pricing", () => {
     expect(first("ON", { plan: "device", lines: 1, devices: [] }).errors.length).toBeGreaterThan(0);
     expect(first("ON", { plan: "byod", lines: 1, devices: [{ deviceId: ID.iphone17, qty: 1 }] }).errors.join()).toMatch(/Device Plans only/);
     expect(first("ON", { plan: "device", lines: 1, devices: [{ deviceId: ID.byodFirst, qty: 1 }] }).errors.length).toBeGreaterThan(0);
+  });
+  it("limits Device Plans to two lines; BYOD is unaffected", () => {
+    const dev = (n: number) => first("ON", { plan: "device", lines: n, devices: [{ deviceId: ID.pixel11, qty: n }] });
+    expect(dev(2).errors).toEqual([]);
+    expect(dev(2).subtotalCents).toBe(5500 + 5000);
+    expect(dev(3).errors.join()).toMatch(/limited to 2 lines/);
+    expect(dev(3).lines).toEqual([]);
+    expect(first("ON", { plan: "byod", lines: 5 }).errors).toEqual([]);
   });
   it("rejects bad line counts", () => {
     for (const lines of [0, -1, 1.5, 21]) expect(first("ON", { plan: "byod", lines }).errors.length).toBeGreaterThan(0);
@@ -119,10 +142,11 @@ describe("TELUS Mobility quote documents", () => {
     expect(d.providers[0].term).toBe("");
   });
   it("uses the Winsalot sales-partner footer without Bell/Rogers wording or credits", () => {
-    expect(d.brandLines).toEqual([...QUOTE_FOOTER_LINES]);
-    expect(QUOTE_FOOTER_LINES[2]).toMatch(/Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner/);
+    expect(d.brandLines).toEqual(["Winsalot Corp.", "", ...QUOTE_FOOTER_LINES.slice(1)]);
+    expect(QUOTE_FOOTER_LINES[1]).toBe("On behalf of Sarsh Solutions");
+    expect(QUOTE_FOOTER_LINES[2]).toBe("Bell, Rogers and TELUS Sales Partner");
     const text = buildQuoteEmailText(d, "Alex").body;
-    expect(text).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    expect(text).toContain("Bell, Rogers and TELUS Sales Partner");
     expect(text.replace(QUOTE_FOOTER_LINES[2], "")).not.toMatch(/Bell|Rogers|credit|36-month/i);
     expect(text).toContain("Apple iPhone 17 x 1: $15.00 per month before tax");
     expect(text).toContain("Google Pixel 11 x 1: $0.00 per month before tax");
@@ -138,7 +162,7 @@ describe("TELUS Mobility quote documents", () => {
     const html = buildQuoteEmailHtml(d, "Alex", { siteUrl: "https://example.test" });
     expect(html).toContain('src="https://example.test/telecom-logos/telus-logo.jpg"');
     expect(html).toContain("#4B286D");
-    expect(html).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    expect(html).toContain("Bell, Rogers and TELUS Sales Partner");
     expect(html).toContain("max-width:100%"); // scales on mobile
     expect(html).toContain("Apple iPhone 17 &times; 1");
     expect(html.replace(QUOTE_FOOTER_LINES[2], "")).not.toMatch(/Bell|Rogers/);

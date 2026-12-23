@@ -97,12 +97,12 @@ describe("TELUS quote document, email and PDF", () => {
     expect(p.term).toBe("");
     expect(p.planDetails?.[0].features.map((f) => f.text)).toContain("Unlimited data for the first two years");
     expect(p.notes.join(" ")).toMatch(/residential plan/i);
-    expect(doc.brandLines).toEqual(["Winsalot Corp.", TELECOM_PHONE_DISPLAY, "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner."]);
+    expect(doc.brandLines).toEqual(["Winsalot Corp.", "", "On behalf of Sarsh Solutions", "Bell, Rogers and TELUS Sales Partner", TELECOM_PHONE_DISPLAY]);
     const text = buildQuoteEmailText(doc, "Agent").body;
     const html = buildQuoteEmailHtml(doc, "Agent", { siteUrl: "https://x.test" });
     // The shared footer names the partner and all three providers; no promotion or term wording leaks in.
-    for (const out of [text, html]) expect(out).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
-    for (const out of [text, html]) expect(out.replace(doc.dealerNotice, "").replace("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.", "")).not.toMatch(/Bell|Rogers|credit|36-month/i);
+    for (const out of [text, html]) expect(out).toContain("Bell, Rogers and TELUS Sales Partner");
+    for (const out of [text, html]) expect(out.replace(doc.dealerNotice, "").replace("Bell, Rogers and TELUS Sales Partner", "")).not.toMatch(/Bell|Rogers|credit|36-month/i);
     expect(text).toContain("647-300-1270");
     expect(html).toContain("tel:+16473001270");
     expect(html).toContain("https://x.test/telecom-logos/telus-logo.jpg");
@@ -121,7 +121,7 @@ describe("TELUS quote document, email and PDF", () => {
   });
   it("Bell quotes carry the same shared footer and keep their own branding", () => {
     const bell = buildQuoteDocument({ ref: "WQ-B", issuedOn: AS_OF, validityDays: 30, customer, catalogue: MOCK_CATALOGUE, input: { province: "ON", mode: "bell", asOf: AS_OF, selections: { bell: { internetId: "bell-on-100" } } } });
-    expect(bell.brandLines?.[2]).toBe("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    expect(bell.brandLines?.[3]).toBe("Bell, Rogers and TELUS Sales Partner");
     expect(bell.providers[0].benefits).toBeDefined();
     expect(bell.dealerNotice).toMatch(/Bell or Rogers dealer/);
   });

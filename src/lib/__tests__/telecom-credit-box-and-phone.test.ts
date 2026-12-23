@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MOCK_CATALOGUE } from "../telecom/catalogue";
-import { TELECOM_BRAND_LINES, TELECOM_PHONE_HREF } from "../telecom/config";
+import { TELECOM_PHONE_HREF } from "../telecom/config";
 import { QUOTE_FOOTER_LINES } from "../telecom/quote-footer";
 import { buildOrderConfirmationHtml, buildOrderConfirmationText } from "../telecom/order";
 import { DEFAULT_PROMOTIONS } from "../telecom/promotions";
@@ -70,16 +70,16 @@ describe.each(["ON", "AB", "BC"] as P[])("internet credits use the green one-tim
 });
 
 describe("business phone in the signature", () => {
-  it("quote footer is exactly: company, phone, prepared-on-behalf (all providers)", () => {
-    expect([...QUOTE_FOOTER_LINES]).toEqual(["Winsalot Corp.", "647-300-1270", "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner."]);
+  it("quote footer is exactly: company, on-behalf-of, sales partner, phone (all providers)", () => {
+    expect([...QUOTE_FOOTER_LINES]).toEqual(["Winsalot Corp.", "On behalf of Sarsh Solutions", "Bell, Rogers and TELUS Sales Partner", "647-300-1270"]);
     expect(TELECOM_PHONE_HREF).toBe("tel:+16473001270");
   });
   it("quote emails: plain text has the line, HTML has a tap-to-call link; PDF renders", async () => {
     const d = mk("AB", "bell", { bell: { internetId: "bell-abbc-1500" } });
-    expect(buildQuoteEmailText(d, "A").body).toContain("Winsalot Corp.\n647-300-1270\nPrepared on behalf");
+    expect(buildQuoteEmailText(d, "A").body).toContain("Winsalot Corp.\n\nOn behalf of Sarsh Solutions\nBell, Rogers and TELUS Sales Partner\n647-300-1270");
     const html = buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" });
     expect(html).toContain('<a href="tel:+16473001270"');
-    expect(html).toContain(">647-300-1270</a><br>Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    expect(html).toContain("Winsalot Corp.<br><br>On behalf of Sarsh Solutions<br>Bell, Rogers and TELUS Sales Partner<br><a href=\"tel:+16473001270\"");
     expect(html.split("Winsalot Corp.").length).toBeLessThanOrEqual(4);
     expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
   }, 30000);
@@ -87,8 +87,8 @@ describe("business phone in the signature", () => {
     const data = { ref: "ORD-2026-000007", provider: "bell" as const, customerName: "Pat Tester", legalBusinessName: "Test Bakery Ltd.", serviceSummary: "Bell Business Internet", serviceAddress: "1 Test St" };
     const t = buildOrderConfirmationText(data).body;
     const h = buildOrderConfirmationHtml(data, { siteUrl: "https://x.test" });
-    expect(t).toContain("Best regards,\nWinsalot Corp.\nBusiness Telecommunications Solutions\nTel: 647-300-1270\nPrepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
-    expect(h).toContain("Best regards,<br>Winsalot Corp.<br>Business Telecommunications Solutions<br>Tel: <a href=\"tel:+16473001270\"");
+    expect(t).toContain("Best regards,\nWinsalot Corp.\n\nOn behalf of Sarsh Solutions\nBell, Rogers and TELUS Sales Partner\n647-300-1270");
+    expect(h).toContain("Best regards,<br>Winsalot Corp.<br><br>On behalf of Sarsh Solutions<br>Bell, Rogers and TELUS Sales Partner<br><a href=\"tel:+16473001270\"");
   });
 });
 
@@ -97,12 +97,12 @@ describe("signature never repeats Winsalot Corp.", () => {
   it.each(["Winsalot Corp.", "Winsalot Corp", " winsalot corp. "])("sender name %j adds no extra line", (name) => {
     const text = buildQuoteEmailText(d, name).body;
     const html = buildQuoteEmailHtml(d, name, { siteUrl: "https://x.test" });
-    expect(text).toContain("proceed.\n\nWinsalot Corp.\n647-300-1270\nPrepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    expect(text).toContain("proceed.\n\nWinsalot Corp.\n\nOn behalf of Sarsh Solutions\nBell, Rogers and TELUS Sales Partner\n647-300-1270");
     expect(text.match(/Winsalot Corp\./g)).toHaveLength(2); // signature + dealer notice
-    expect(html).toContain("<p>Winsalot Corp.<br><a href=\"tel:+16473001270\"");
+    expect(html).toContain("<p>Winsalot Corp.<br><br>On behalf of Sarsh Solutions<br>Bell, Rogers and TELUS Sales Partner<br><a href=\"tel:+16473001270\"");
   });
   it("a named agent still signs above the company lines", () => {
-    expect(buildQuoteEmailText(d, "Sam Agent").body).toContain("\n\nSam Agent\nWinsalot Corp.\n647-300-1270\n");
+    expect(buildQuoteEmailText(d, "Sam Agent").body).toContain("\n\nSam Agent\nWinsalot Corp.\n\nOn behalf of Sarsh Solutions\n");
     expect(buildQuoteEmailHtml(d, "Sam Agent", { siteUrl: "https://x.test" })).toContain("<p>Sam Agent<br>Winsalot Corp.<br>");
   });
 });

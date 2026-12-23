@@ -6,12 +6,13 @@ import { join } from "node:path";
 import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN } from "./config";
 import { dealerNoticeFor, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
 import { QuoteFooterPdf } from "./quote-footer-pdf";
+import { QUOTE_FOOTER_COMPANY } from "./quote-footer";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
 // section carries its own accent colour and its logo ONLY when an approved
 // logo asset has been configured (otherwise a coloured name bar).
 const s = StyleSheet.create({
-  page: { padding: 40, paddingBottom: 64, fontSize: 9.5, fontFamily: "Helvetica", color: "#1e293b" },
+  page: { padding: 40, paddingBottom: 118, fontSize: 9.5, fontFamily: "Helvetica", color: "#1e293b" },
   header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 14 },
   brandRow: { flexDirection: "row", alignItems: "center" },
   logo: { width: 34, height: 34, marginRight: 8 },
@@ -32,7 +33,8 @@ const s = StyleSheet.create({
   promo: { borderWidth: 1, padding: 6, marginTop: 6 },
   brandSub: { fontSize: 8, color: "#475569", marginTop: 1 },
   small: { fontSize: 8, color: "#475569", lineHeight: 1.4, marginTop: 3 },
-  footer: { position: "absolute", bottom: 22, left: 40, right: 40, textAlign: "center", fontSize: 7, color: "#94a3b8", borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 5 },
+  footer: { position: "absolute", bottom: 20, left: 40, right: 40, borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 6 },
+  footerNotice: { fontSize: 7, color: "#94a3b8", marginTop: 5 },
 });
 
 const logoCache = new Map<string, { data: Buffer; format: "jpg" }>();
@@ -153,7 +155,7 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
           <View style={[s.brandRow, { maxWidth: 330 }]}>
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
             <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
-            <QuoteFooterPdf />
+            <Text style={s.brand}>{QUOTE_FOOTER_COMPANY}</Text>
           </View>
           <View>
             <Text style={s.title}>{doc.request?.addressType === "residential" ? "Residential Quotation" : "Business Quotation"}</Text>
@@ -176,7 +178,10 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
         {doc.comparison ? <Text style={[s.small, { marginTop: 8, fontWeight: 700 }]}>{doc.comparison}</Text> : null}
 
         <Text style={[s.small, { marginTop: 14 }]}>{doc.disclaimer}</Text>
-        <Text style={s.footer} fixed>{dealerNoticeFor(doc)}</Text>
+        <View style={s.footer} fixed>
+          <QuoteFooterPdf />
+          <Text style={s.footerNotice}>{dealerNoticeFor(doc)}</Text>
+        </View>
       </Page>
     </Document>
   );
