@@ -97,22 +97,19 @@ describe("TELUS quote document, email and PDF", () => {
     expect(p.term).toBe("");
     expect(p.planDetails?.[0].features.map((f) => f.text)).toContain("Unlimited data for the first two years");
     expect(p.notes.join(" ")).toMatch(/residential plan/i);
-    expect(doc.brandLines).toEqual(["Winsalot Corp.", "Business Telecommunications Solutions", `Tel: ${TELECOM_PHONE_DISPLAY}`]);
+    expect(doc.brandLines).toEqual(["Winsalot Corp.", TELECOM_PHONE_DISPLAY, "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner."]);
     const text = buildQuoteEmailText(doc, "Agent").body;
     const html = buildQuoteEmailHtml(doc, "Agent", { siteUrl: "https://x.test" });
-    for (const out of [text, html, JSON.stringify(doc.brandLines)]) {
-      // The not-authorized notice itself is the only place those words may appear.
-      const rest = out.replace(doc.dealerNotice, "");
-      expect(rest).not.toMatch(/sales partner|Sarsh|authorized TELUS/i);
-      expect(rest).not.toMatch(/Bell|Rogers/);
-    }
+    // The shared footer names the partner and all three providers; no promotion or term wording leaks in.
+    for (const out of [text, html]) expect(out).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    for (const out of [text, html]) expect(out.replace(doc.dealerNotice, "").replace("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.", "")).not.toMatch(/Bell|Rogers|credit|36-month/i);
     expect(text).toContain("647-300-1270");
     expect(html).toContain("tel:+16473001270");
     expect(html).toContain("https://x.test/telecom-logos/telus-logo.jpg");
     expect(html).toContain("#4B286D");
     expect(html).toContain("#66CC00");
     expect(html).toMatch(/max-width:100%/);
-    expect(doc.dealerNotice).toMatch(/not presented as an authorized TELUS/);
+    expect(doc.dealerNotice).toMatch(/not presented as an authorized TELUS dealer or reseller/);
     expect(quoteEmailSubject(doc)).toBe("Your TELUS Business Quotation WQ-TEST");
   });
   it("cannot be emailed until business eligibility/authorization is confirmed", () => {
@@ -122,9 +119,9 @@ describe("TELUS quote document, email and PDF", () => {
     const bell = buildQuoteDocument({ ref: "WQ-B", issuedOn: AS_OF, validityDays: 30, customer, catalogue: MOCK_CATALOGUE, input: { province: "ON", mode: "bell", asOf: AS_OF, selections: { bell: { internetId: "bell-on-100" } } } });
     expect(canEmailQuote(bell).ok).toBe(true);
   });
-  it("Bell quotes keep the existing partner wording and branding", () => {
+  it("Bell quotes carry the same shared footer and keep their own branding", () => {
     const bell = buildQuoteDocument({ ref: "WQ-B", issuedOn: AS_OF, validityDays: 30, customer, catalogue: MOCK_CATALOGUE, input: { province: "ON", mode: "bell", asOf: AS_OF, selections: { bell: { internetId: "bell-on-100" } } } });
-    expect(bell.brandLines?.[3]).toBe("Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+    expect(bell.brandLines?.[2]).toBe("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
     expect(bell.providers[0].benefits).toBeDefined();
     expect(bell.dealerNotice).toMatch(/Bell or Rogers dealer/);
   });

@@ -4,7 +4,8 @@
 // run against the catalogue - never from client-supplied numbers.
 import { formatCents, itemsFor, TELUS_MOBILITY_PLAN_LABELS, type AddressType, type Catalogue, type PlanFeature, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type ProviderQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
-import { brandLinesHtml, ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELECOM_BRAND_LINES, TELUS_BRAND_LINES, TELUS_GREEN, TELUS_NOT_AUTHORIZED_NOTICE, TELUS_MOBILITY_BRAND_LINES, TELUS_MOBILITY_BYOD_NOTE, TELUS_MOBILITY_DEALER_NOTICE, TELUS_MOBILITY_NOTICE, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
+import { quoteFooterHtml, quoteFooterText } from "./quote-footer";
+import { ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELUS_GREEN, TELUS_NOT_AUTHORIZED_NOTICE, TELUS_MOBILITY_BYOD_NOTE, TELUS_MOBILITY_DEALER_NOTICE, TELUS_MOBILITY_NOTICE, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
 import { applicablePromotions, creditText, oneTimeBillCreditText, oneTimeCreditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
@@ -114,10 +115,10 @@ export function signatureSenderLines(senderName: string): string[] {
   return !name || /^winsalot(\s+corp\.?)?$/i.test(name) ? [] : [name];
 }
 
-export function standardBrandLines(doc?: Pick<QuoteDocument, "providers">): string[] {
-  // A TELUS-only quotation never carries the Bell/Rogers "sales partner" line.
-  if (isMobilityOnly(doc)) return [...TELUS_MOBILITY_BRAND_LINES];
-  return isTelusOnly(doc) ? [...TELUS_BRAND_LINES] : [...TELECOM_BRAND_LINES];
+// Every telecom quotation carries the same footer (see quote-footer.ts), whatever the provider.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function standardBrandLines(_doc?: Pick<QuoteDocument, "providers">): string[] {
+  return quoteFooterText();
 }
 
 export function isMobilityOnly(doc?: Pick<QuoteDocument, "providers">): boolean {
@@ -427,7 +428,7 @@ ${planDetails}${bundleNotice}${residentialNotice}${mobilityNotice}${benefits}${o
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
-<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(brand[0] ?? "Winsalot Corp.")}</strong>${brand[1] ? `<div style="font-size:13px;color:#475569;margin-top:2px">${esc(brand[1])}</div>` : ""}</div>
+<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(brand[0] ?? "Winsalot Corp.")}</strong></div>
 <p>Hello ${esc(doc.customer.contactName)},</p>
 <p>Thank you for your interest. Your ${doc.request?.addressType === "residential" ? "" : "business "}quotation <strong>${esc(doc.ref)}</strong> is below and attached as a PDF.</p>
 ${doc.alternativesNote ? `<p style="font-size:13px;background:#f1f5f9;padding:8px;border-radius:6px"><strong>${esc(doc.alternativesNote)}</strong></p>` : ""}
@@ -436,7 +437,7 @@ ${doc.comparison ? `<p><strong>${esc(doc.comparison)}</strong></p>` : ""}
 ${doc.validUntil ? `<p style="font-size:13px">This quotation is valid until ${esc(doc.validUntil)}.</p>` : ""}
 <p style="font-size:12px;color:#475569">${esc(doc.disclaimer)}</p>
 <p>Reply to this email with any questions, or to let us know you would like to proceed.</p>
-<p>${[...signatureSenderLines(senderName).map(esc), brandLinesHtml(brand, esc)].join("<br>")}</p>
+<p>${[...signatureSenderLines(senderName).map(esc), quoteFooterHtml(esc)].join("<br>")}</p>
 <p style="font-size:11px;color:#94a3b8">${esc(dealerNoticeFor(doc))}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;

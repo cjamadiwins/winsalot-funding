@@ -221,15 +221,9 @@ export const TELECOM_TELUS_FIBRE_URL = "https://www.telus.com/en/business/small/
 export const TELECOM_TELUS_FIBRE_LABEL = "Check Fibre Availability – AB & BC";
 export const TELECOM_TELUS_FIBRE_NOTE = "Preliminary fibre availability check. Final Bell service eligibility requires confirmation from our sales partner.";
 
-// TELUS quotes. TELUS is NOT a confirmed sales-partner relationship, so none of
-// the Bell/Rogers partner wording is ever reused for it.
-export const TELUS_BRAND_LINES = [
-  "Winsalot Corp.",
-  "Business Telecommunications Solutions",
-  TELECOM_PHONE_LINE,
-] as const;
+// TELUS quotes use the shared quote footer (quote-footer.ts).
 export const TELUS_NOT_AUTHORIZED_NOTICE =
-  "Winsalot Corp. is not presented as an authorized TELUS dealer, reseller or sales partner. TELUS service is subject to service availability, eligibility and final approval by TELUS.";
+  "Winsalot Corp. is not presented as an authorized TELUS dealer or reseller. TELUS service is subject to service availability, eligibility and final approval by TELUS.";
 export const TELUS_RESIDENTIAL_NOTICE =
   "These TELUS plans are residential plans. Their eligibility for business use is subject to confirmation by TELUS.";
 // INTERNAL ONLY (quote builder): TELUS availability pages.
@@ -245,13 +239,5 @@ export const TELUS_MOBILITY_NOTICE =
   "TELUS Business Mobility is available across Canada, subject to service availability. Pricing is before tax; provincial taxes are shown on this quotation.";
 export const TELUS_MOBILITY_BYOD_NOTE = "Bring Your Own Device: the customer supplies their own compatible device.";
 
-// TELUS Business Mobility keeps the standard Winsalot sales-partner footer. The partner line
-// does not name Bell and Rogers, and it never claims Winsalot is an authorized TELUS dealer.
-export const TELUS_MOBILITY_BRAND_LINES = [
-  "Winsalot Corp.",
-  "Business Telecommunications Solutions",
-  TELECOM_PHONE_LINE,
-  "Prepared on behalf of Sarsh Solutions, a sales partner.",
-] as const;
 export const TELUS_MOBILITY_DEALER_NOTICE =
   "Winsalot Corp. is not presented as a directly authorized TELUS dealer or reseller. Services are arranged through our partner and are subject to service availability, eligibility and final provider approval.";

@@ -1,10 +1,11 @@
 import "server-only";
-import { Document, Page, Text, View, Image, Link, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN, TELECOM_PHONE_DISPLAY, TELECOM_PHONE_HREF, TELECOM_PHONE_LINE } from "./config";
-import { dealerNoticeFor, standardBrandLines, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
+import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN } from "./config";
+import { dealerNoticeFor, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
+import { QuoteFooterPdf } from "./quote-footer-pdf";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
 // section carries its own accent colour and its logo ONLY when an approved
@@ -152,12 +153,7 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
           <View style={[s.brandRow, { maxWidth: 330 }]}>
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
             <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
-            <View>
-              <Text style={s.brand}>{standardBrandLines(doc)[0]}</Text>
-              {standardBrandLines(doc).slice(1).map((l) => l === TELECOM_PHONE_LINE
-                ? <Text key={l} style={s.brandSub}>Tel: <Link src={TELECOM_PHONE_HREF} style={{ color: "#475569", textDecoration: "underline" }}>{TELECOM_PHONE_DISPLAY}</Link></Text>
-                : <Text key={l} style={s.brandSub}>{l}</Text>)}
-            </View>
+            <QuoteFooterPdf />
           </View>
           <View>
             <Text style={s.title}>{doc.request?.addressType === "residential" ? "Residential Quotation" : "Business Quotation"}</Text>

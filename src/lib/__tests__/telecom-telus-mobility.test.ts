@@ -2,7 +2,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { itemsFor, MOCK_CATALOGUE, providerAvailableIn, TELUS_MOBILITY_IDS, TELUS_MOBILITY_PROVINCES, type ProvinceCode } from "../telecom/catalogue";
-import { TELECOM_LOGO_ASSETS, TELECOM_PROVIDERS, TELECOM_BRAND_LINES, TELUS_MOBILITY_BRAND_LINES } from "../telecom/config";
+import { TELECOM_LOGO_ASSETS, TELECOM_PROVIDERS } from "../telecom/config";
+import { QUOTE_FOOTER_LINES } from "../telecom/quote-footer";
 import { buildQuote, type TelusMobilitySelection } from "../telecom/quote-engine";
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, canEmailQuote, quoteEmailSubject } from "../telecom/quote-document";
 import { parseQuoteBody } from "../telecom/quote-request";
@@ -118,12 +119,11 @@ describe("TELUS Mobility quote documents", () => {
     expect(d.providers[0].term).toBe("");
   });
   it("uses the Winsalot sales-partner footer without Bell/Rogers wording or credits", () => {
-    expect(d.brandLines).toEqual([...TELUS_MOBILITY_BRAND_LINES]);
-    expect(TELUS_MOBILITY_BRAND_LINES.slice(0, 3)).toEqual(TELECOM_BRAND_LINES.slice(0, 3));
-    expect(TELUS_MOBILITY_BRAND_LINES[3]).toMatch(/Sarsh Solutions, a sales partner/);
+    expect(d.brandLines).toEqual([...QUOTE_FOOTER_LINES]);
+    expect(QUOTE_FOOTER_LINES[2]).toMatch(/Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner/);
     const text = buildQuoteEmailText(d, "Alex").body;
-    expect(text).toContain("Prepared on behalf of Sarsh Solutions, a sales partner.");
-    expect(text).not.toMatch(/Bell|Rogers|credit|36-month/i);
+    expect(text).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
+    expect(text.replace(QUOTE_FOOTER_LINES[2], "")).not.toMatch(/Bell|Rogers|credit|36-month/i);
     expect(text).toContain("Apple iPhone 17 x 1: $15.00 per month before tax");
     expect(text).toContain("Google Pixel 11 x 1: $0.00 per month before tax");
     expect(text).toContain("Device Plan");
@@ -138,10 +138,10 @@ describe("TELUS Mobility quote documents", () => {
     const html = buildQuoteEmailHtml(d, "Alex", { siteUrl: "https://example.test" });
     expect(html).toContain('src="https://example.test/telecom-logos/telus-logo.jpg"');
     expect(html).toContain("#4B286D");
-    expect(html).toContain("Prepared on behalf of Sarsh Solutions, a sales partner.");
+    expect(html).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
     expect(html).toContain("max-width:100%"); // scales on mobile
     expect(html).toContain("Apple iPhone 17 &times; 1");
-    expect(html).not.toMatch(/Bell|Rogers/);
+    expect(html.replace(QUOTE_FOOTER_LINES[2], "")).not.toMatch(/Bell|Rogers/);
   });
   it("renders a PDF, preview PDF included", async () => {
     const pdf = await renderQuotePdf(d);

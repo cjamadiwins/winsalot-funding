@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MOCK_CATALOGUE } from "../telecom/catalogue";
-import { TELECOM_BRAND_LINES, TELECOM_NOT_DEALER_NOTICE } from "../telecom/config";
+import { TELECOM_NOT_DEALER_NOTICE } from "../telecom/config";
+import { QUOTE_FOOTER_LINES } from "../telecom/quote-footer";
 import { DEFAULT_PROMOTIONS } from "../telecom/promotions";
 import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText } from "../telecom/quote-document";
 import { buildQuote, type ProviderSelection, type QuoteMode } from "../telecom/quote-engine";
@@ -18,13 +19,8 @@ const doc = (mode: QuoteMode, selections: { bell?: ProviderSelection; rogers?: P
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 describe("standard Winsalot branding", () => {
-  it("is exactly the four approved lines", () => {
-    expect([...TELECOM_BRAND_LINES]).toEqual([
-      "Winsalot Corp.",
-      "Business Telecommunications Solutions",
-      "Tel: 647-300-1270",
-      "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
-    ]);
+  it("is exactly the three approved footer lines", () => {
+    expect([...QUOTE_FOOTER_LINES]).toEqual(["Winsalot Corp.", "647-300-1270", "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner."]);
   });
   it("never calls Winsalot an authorized reseller or dealer", () => {
     expect(TELECOM_NOT_DEALER_NOTICE).toMatch(/not presented as a directly authorized Bell or Rogers dealer or reseller/);
@@ -41,9 +37,9 @@ describe("standard Winsalot branding", () => {
     const text = buildQuoteEmailText(frozen, "A").body;
     const html = buildQuoteEmailHtml(frozen, "A", { siteUrl: "https://x.test" });
     for (const out of [text, html]) {
-      expect(out).toContain("Business Telecommunications Solutions");
-      expect(out).toContain(TELECOM_BRAND_LINES[3]);
-      expect(out).not.toContain("Sales Partner");
+      expect(out).toContain("647-300-1270");
+      expect(out).toContain(QUOTE_FOOTER_LINES[2]);
+      expect(out).not.toContain("On behalf of Sarsh Solutions, a Bell and Rogers Sales Partner");
     }
     expect((await renderQuotePdf(frozen)).subarray(0, 4).toString()).toBe("%PDF");
   }, 30000);

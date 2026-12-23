@@ -5,7 +5,7 @@ import { ALTERNATIVES_NOTE, buildQuoteDocument, buildQuoteEmailHtml, buildQuoteE
 import { buildQuote, expandOptions, MAX_QUOTE_OPTIONS, type ProviderSelection, type QuoteMode } from "../telecom/quote-engine";
 import { renderQuotePdf } from "../telecom/quote-pdf";
 import { parseQuoteBody } from "../telecom/quote-request";
-import { TELECOM_BRAND_LINES } from "../telecom/config";
+import { QUOTE_FOOTER_LINES } from "../telecom/quote-footer";
 import { resendQuote, type Actor, type QuoteRow, type TelecomRepo } from "../telecom/workflow";
 
 const ASOF = "2026-12-17";
@@ -108,9 +108,9 @@ describe("documents, email and PDF", () => {
     for (const b of [t, h]) {
       expect(b).toContain(ALTERNATIVES_NOTE);
       expect(b).toContain("Option 2 of 2");
-      expect(b).toContain("Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+      expect(b).toContain("Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.");
     }
-    expect(TELECOM_BRAND_LINES[0]).toBe("Winsalot Corp.");
+    expect(QUOTE_FOOTER_LINES[0]).toBe("Winsalot Corp.");
     expect(t).not.toMatch(/commission/i);
   });
   it("stores the request for revision and no commission data", () => {
@@ -207,11 +207,11 @@ describe("saved quotations filter and branding for all three quotation types", (
     it(`${mode}: email text, HTML and PDF carry the standard brand lines`, async () => {
       const d = { ...doc(mode, selections), isPreview: false, previewReason: null };
       expect(d.mode).toBe(mode);
-      const line = "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.";
+      const line = "Prepared on behalf of Sarsh Solutions, a Bell, Rogers and TELUS Sales Partner.";
       expect(buildQuoteEmailText(d, "A").body).toContain(line);
       expect(buildQuoteEmailHtml(d, "A", { siteUrl: "https://x.test" })).toContain(line);
       expect(d.brandLines).toContain(line);
-      expect(JSON.stringify(d.brandLines)).not.toMatch(/Sales Partner|authorized/);
+      expect(JSON.stringify(d.brandLines)).not.toMatch(/authorized/);
       expect((await renderQuotePdf(d)).subarray(0, 4).toString()).toBe("%PDF");
     }, 30000);
   }
