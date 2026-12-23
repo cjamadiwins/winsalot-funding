@@ -122,13 +122,13 @@ describe("customer confirmation email", () => {
         "Our telecommunications sales partner, Sarsh Solutions, will contact you via email with your service agreement for review and electronic signature.",
         "the estimated installation timeline is 7–10 business days, subject to service availability and confirmation.",
         "Please monitor your inbox and junk mail folder for further communication regarding your order.",
-        "Thank you for your business. We look forward to helping you stay connected.", "Best regards,", "Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.",
+        "Thank you for your business. We look forward to helping you stay connected.", "Best regards,", "On behalf of Sarsh Solutions", "Bell, Rogers and TELUS Sales Partner",
         "not final approval from Bell or Rogers", "not an installation confirmation", "/unsubscribe/abc",
       ]) expect(b).toContain(line);
       expect(b).not.toMatch(/commission/i);
       expect(b).not.toMatch(/is an authorized (reseller|dealer)/i);
     }
-    expect(t).not.toContain("Sales Partner");
+    expect(t).not.toContain("Prepared on behalf"); // old footer wording is gone
     expect(t.match(/Winsalot Corp\.\n/g)).toHaveLength(1);
     expect(h.match(/<br>Winsalot Corp\.<br>/g)).toHaveLength(1);
   });

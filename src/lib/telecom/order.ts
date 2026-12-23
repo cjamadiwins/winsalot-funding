@@ -10,7 +10,8 @@
 // following the existing referral milestones.
 import { normalizePhoneNumber } from "@/lib/dnc-types";
 import type { ProviderKey } from "./catalogue";
-import { brandLinesHtml, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, TELECOM_BRAND_LINES, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import { ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE } from "./config";
+import { QUOTE_FOOTER_COMPANY, quoteFooterHtml, quoteFooterText } from "./quote-footer";
 import type { QuoteDocProvider, QuoteDocument } from "./quote-document";
 
 // ----------------------------------------------------------- statuses
@@ -212,7 +213,7 @@ export function orderConfirmationSubject(provider: ProviderKey, residential = fa
   return residential && provider === "rogers" ? `Thank You for Your Order – ${ROGERS_XFINITY_NAME}` : `Thank You for Your Order – ${providerLabel(provider)} Business Services`;
 }
 
-const SIGN_OFF = ["Best regards,", ...TELECOM_BRAND_LINES];
+const SIGN_OFF = ["Best regards,", ...quoteFooterText()];
 
 export function buildOrderConfirmationText(d: OrderEmailData, opts: { unsubscribeUrl?: string } = {}): { subject: string; body: string } {
   const body = [
@@ -249,7 +250,7 @@ export function buildOrderConfirmationText(d: OrderEmailData, opts: { unsubscrib
 }
 
 const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C", telus: "#4B286D" };
+const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C", telus: "#4B286D", telusmobility: "#4B286D" };
 
 // Same branded layout as the quotation email: Winsalot header, the provider's
 // own logo (absolute URL under siteUrl) and accent, brand lines, dealer notice.
@@ -258,7 +259,7 @@ export function buildOrderConfirmationHtml(d: OrderEmailData, opts: { siteUrl: s
   const logo = d.residential && d.provider === "rogers" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_ASSETS[d.provider];
   const row = (k: string, v: string) => `<tr><td style="padding:3px 0;color:#475569;width:150px;vertical-align:top">${esc(k)}</td><td style="padding:3px 0"><strong>${esc(v)}</strong></td></tr>`;
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
-<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(TELECOM_BRAND_LINES[0])}</strong><div style="font-size:13px;color:#475569;margin-top:2px">${esc(TELECOM_BRAND_LINES[1])}</div></div>
+<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(QUOTE_FOOTER_COMPANY)}</strong></div>
 <p>Dear ${esc(d.customerName)},</p>
 <p>${d.residential ? "Thank you for choosing Winsalot Corp. to assist with your internet and TV needs." : "Thank you for choosing Winsalot Corp. to assist with your business telecommunications needs."}</p>
 <p>We are pleased to confirm that your order has been successfully entered into our system.</p>
@@ -273,7 +274,7 @@ ${logo ? `<img src="${site}${logo}" alt="${esc(d.residential ? serviceLabel(d.pr
 <p>Please monitor your inbox and junk mail folder for further communication regarding your order.</p>
 <p style="font-size:13px;background:#f1f5f9;padding:8px;border-radius:6px"><strong>${esc(ORDER_ACK_DISCLAIMER)}</strong></p>
 <p>Thank you for your business. We look forward to helping you stay connected.</p>
-<p>Best regards,<br>${brandLinesHtml(TELECOM_BRAND_LINES, esc)}</p>
+<p>Best regards,<br>${quoteFooterHtml(esc)}</p>
 <p style="font-size:11px;color:#94a3b8">${esc(TELECOM_NOT_DEALER_NOTICE)}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;
@@ -340,8 +341,7 @@ export function buildOrderPartnerEmailText(a: PartnerEmailInput): { subject: str
     "The quotation is subject to service availability, eligibility and final provider approval. Please reply with the order status so we can keep our records current.",
     "",
     "Thank you,",
-    "Winsalot Corp.",
-    ...TELECOM_BRAND_LINES.slice(1),
+    ...quoteFooterText(),
   ].join("\n");
   return { subject: partnerEmailSubject(d.provider, orderWho(d.legalBusinessName, d.ownerName), a.ref, a.isTest, a.snapshot.residential), body };
 }
@@ -352,7 +352,7 @@ export function buildOrderPartnerEmailHtml(a: PartnerEmailInput, opts: { siteUrl
   const logo = a.snapshot.residential && d.provider === "rogers" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_ASSETS[d.provider];
   const rows = partnerFields(a).map(([k, v]) => `<tr><td style="padding:4px 8px 4px 0;color:#475569;width:190px;vertical-align:top;border-bottom:1px solid #f1f5f9">${esc(k)}</td><td style="padding:4px 0;border-bottom:1px solid #f1f5f9"><strong>${esc(v)}</strong></td></tr>`).join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#1e293b">
-<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(TELECOM_BRAND_LINES[0])}</strong><div style="font-size:13px;color:#475569;margin-top:2px">${esc(TELECOM_BRAND_LINES[1])}</div></div>
+<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(QUOTE_FOOTER_COMPANY)}</strong></div>
 ${a.isTest ? `<p style="background:#fef3c7;border:1px solid #f59e0b;padding:8px;border-radius:6px"><strong>TEST ORDER - for internal testing only. Please do not process.</strong></p>` : ""}
 <p>Hello ${esc(a.partnerName)},</p>
 <p>A new ${esc(a.snapshot.residential ? serviceLabel(d.provider, true) : `${providerLabel(d.provider)} Business`)} order has been submitted through Winsalot Corp.'s Telecom CRM. The customer agreed to place this order and to have their details shared with you.</p>
@@ -363,8 +363,7 @@ ${logo ? `<img src="${site}${logo}" alt="${esc(a.snapshot.residential ? serviceL
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}</table>
 </div>
 <p style="font-size:13px">The quotation is subject to service availability, eligibility and final provider approval. Please reply with the order status so we can keep our records current.</p>
-<p>Thank you,<br>Winsalot Corp.</p>
-<p style="font-size:12px;color:#475569">${brandLinesHtml(TELECOM_BRAND_LINES.slice(1), esc)}</p>
+<p>Thank you,<br>${quoteFooterHtml(esc)}</p>
 </div>`;
 }
 

@@ -1,16 +1,18 @@
 import "server-only";
-import { Document, Page, Text, View, Image, Link, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Page, Text, View, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { WINSALOT_LOGO_DATA_URI } from "@/lib/winsalot-logo-base64";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN, TELECOM_PHONE_DISPLAY, TELECOM_PHONE_HREF, TELECOM_PHONE_LINE } from "./config";
-import { dealerNoticeFor, standardBrandLines, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
+import { ROGERS_XFINITY_LOGO_ASPECT, ROGERS_XFINITY_LOGO_ASSET, TELECOM_LOGO_ASPECT, TELECOM_LOGO_ASSETS, TELUS_GREEN } from "./config";
+import { dealerNoticeFor, type QuoteDocument, type QuoteDocProvider } from "./quote-document";
+import { QuoteFooterPdf } from "./quote-footer-pdf";
+import { QUOTE_FOOTER_COMPANY } from "./quote-footer";
 
 // Customer quotation PDF. Winsalot Corp. is the primary brand; each provider
 // section carries its own accent colour and its logo ONLY when an approved
 // logo asset has been configured (otherwise a coloured name bar).
 const s = StyleSheet.create({
-  page: { padding: 40, paddingBottom: 64, fontSize: 9.5, fontFamily: "Helvetica", color: "#1e293b" },
+  page: { padding: 40, paddingBottom: 118, fontSize: 9.5, fontFamily: "Helvetica", color: "#1e293b" },
   header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 14 },
   brandRow: { flexDirection: "row", alignItems: "center" },
   logo: { width: 34, height: 34, marginRight: 8 },
@@ -31,7 +33,8 @@ const s = StyleSheet.create({
   promo: { borderWidth: 1, padding: 6, marginTop: 6 },
   brandSub: { fontSize: 8, color: "#475569", marginTop: 1 },
   small: { fontSize: 8, color: "#475569", lineHeight: 1.4, marginTop: 3 },
-  footer: { position: "absolute", bottom: 22, left: 40, right: 40, textAlign: "center", fontSize: 7, color: "#94a3b8", borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 5 },
+  footer: { position: "absolute", bottom: 20, left: 40, right: 40, height: 84, borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 6 },
+  footerNotice: { fontSize: 7, color: "#94a3b8", marginTop: 5 },
 });
 
 const logoCache = new Map<string, { data: Buffer; format: "jpg" }>();
@@ -58,7 +61,7 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
           <Image src={logo} style={[s.provLogo, { height: logoH, width: logoW }]} />
           <Text style={[s.provName, { color: p.accent }]}>{p.providerName}</Text>
-          {p.provider === "telus" ? <View style={{ position: "absolute", left: 0, right: 0, bottom: -2, height: 2, backgroundColor: TELUS_GREEN }} /> : null}
+          {p.provider === "telus" || p.provider === "telusmobility" ? <View style={{ position: "absolute", left: 0, right: 0, bottom: -2, height: 2, backgroundColor: TELUS_GREEN }} /> : null}
         </View>
       ) : (
         <View style={[s.provBar, { backgroundColor: p.accent }]}>
@@ -77,6 +80,11 @@ function Provider({ p }: { p: QuoteDocProvider }) {
       {p.residentialNotice ? (
         <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
           <Text style={{ fontSize: 8.5, color: "#334155" }}>{p.residentialNotice}</Text>
+        </View>
+      ) : null}
+      {p.mobilityNotice ? (
+        <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
+          <Text style={{ fontSize: 8.5, color: "#334155" }}>{p.mobilityNotice}</Text>
         </View>
       ) : null}
       {p.benefits ? (
@@ -147,12 +155,7 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
           <View style={[s.brandRow, { maxWidth: 330 }]}>
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
             <Image src={WINSALOT_LOGO_DATA_URI} style={s.logo} />
-            <View>
-              <Text style={s.brand}>{standardBrandLines(doc)[0]}</Text>
-              {standardBrandLines(doc).slice(1).map((l) => l === TELECOM_PHONE_LINE
-                ? <Text key={l} style={s.brandSub}>Tel: <Link src={TELECOM_PHONE_HREF} style={{ color: "#475569", textDecoration: "underline" }}>{TELECOM_PHONE_DISPLAY}</Link></Text>
-                : <Text key={l} style={s.brandSub}>{l}</Text>)}
-            </View>
+            <Text style={s.brand}>{QUOTE_FOOTER_COMPANY}</Text>
           </View>
           <View>
             <Text style={s.title}>{doc.request?.addressType === "residential" ? "Residential Quotation" : "Business Quotation"}</Text>
@@ -175,7 +178,10 @@ export function QuotePdf({ doc }: { doc: QuoteDocument }) {
         {doc.comparison ? <Text style={[s.small, { marginTop: 8, fontWeight: 700 }]}>{doc.comparison}</Text> : null}
 
         <Text style={[s.small, { marginTop: 14 }]}>{doc.disclaimer}</Text>
-        <Text style={s.footer} fixed>{dealerNoticeFor(doc)}</Text>
+        <View style={s.footer} fixed>
+          <QuoteFooterPdf />
+          <Text style={s.footerNotice}>{dealerNoticeFor(doc)}</Text>
+        </View>
       </Page>
     </Document>
   );

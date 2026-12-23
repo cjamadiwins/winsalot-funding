@@ -72,6 +72,14 @@ export function TelusAvailabilityButtons() {
 
 export default function ServiceAvailabilityChecker({ provider }: { provider: TelecomProviderKey }) {
   const p = TELECOM_PROVIDERS[provider];
+  if (provider === "telusmobility") {
+    return (
+      <section className="mb-6 rounded-xl border bg-white p-4" style={{ borderLeft: `4px solid ${p.accent}` }} data-service-availability="telusmobility">
+        <h2 className="text-sm font-semibold text-slate-800">Service Availability</h2>
+        <p className="mt-1 text-xs text-slate-600">Internal use only. TELUS Business Mobility is quoted nationwide, subject to service availability. Confirm coverage at the customer&apos;s location with TELUS before sending a quote. Not shown on customer quotes or emails.</p>
+      </section>
+    );
+  }
   if (provider === "telus") {
     return (
       <section className="mb-6 rounded-xl border bg-white p-4" style={{ borderLeft: `4px solid ${p.accent}` }} data-service-availability="telus">

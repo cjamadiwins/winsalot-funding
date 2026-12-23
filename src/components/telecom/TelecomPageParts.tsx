@@ -28,7 +28,7 @@ export function ProviderBand({ provider, subtitle }: { provider: TelecomProvider
         </div>
       </div>
       <span className="hidden rounded-full px-3 py-1 text-xs font-semibold text-white sm:inline" style={{ backgroundColor: p.accent }}>
-        {provider === "telus" ? "AB · BC" : provider === "rogers" ? "ON · AB · BC · SK · MB" : "ON · AB · BC"}
+        {provider === "telusmobility" ? "Canada-wide" : provider === "telus" ? "AB · BC" : provider === "rogers" ? "ON · AB · BC · SK · MB" : "ON · AB · BC"}
       </span>
     </div>
   );

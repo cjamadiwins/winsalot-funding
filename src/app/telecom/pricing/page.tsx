@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   await requireTelecomUser();
   const promotions = await loadPromotions(getSupabaseAdmin());
   const today = new Date().toISOString().slice(0, 10);
-  const providers = (["bell", "rogers", "telus"] as const).filter((p) => filter === "all" || filter === p);
+  const providers = (["bell", "rogers", "telus", "telusmobility"] as const).filter((p) => filter === "all" || filter === p);
   return (
     <>
       <PageHeader title="Pricing Catalogue" subtitle="CAD, before tax · 36-month commitment on Business Internet packages; Rogers Mobility plans have no term; TELUS plans: no term, credit or installation fee until confirmed" />

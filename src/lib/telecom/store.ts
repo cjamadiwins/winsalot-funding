@@ -139,7 +139,7 @@ export function createSupabaseTelecomRepo(db: SupabaseClient): TelecomRepo {
         partnerName: (data.partner_name as string) || DEFAULT_PARTNER_SETTINGS.partnerName,
         partnerTitle: DEFAULT_PARTNER_SETTINGS.partnerTitle,
         company: (data.partner_company as string) || DEFAULT_PARTNER_SETTINGS.company,
-        emailByProvider: { bell: str(data.partner_email_bell), rogers: str(data.partner_email_rogers), telus: null },
+        emailByProvider: { bell: str(data.partner_email_bell), rogers: str(data.partner_email_rogers), telus: null, telusmobility: null },
       };
     },
     async savePartnerSettings(s, actorId) {

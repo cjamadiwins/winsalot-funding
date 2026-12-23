@@ -2,9 +2,10 @@
 // body are both generated from this, so what the customer reads in the email
 // and in the PDF can never disagree. Prices always come from the quote engine
 // run against the catalogue - never from client-supplied numbers.
-import { formatCents, itemsFor, type AddressType, type Catalogue, type PlanFeature, type ProviderKey, type ProvinceCode } from "./catalogue";
+import { formatCents, itemsFor, TELUS_MOBILITY_PLAN_LABELS, type AddressType, type Catalogue, type PlanFeature, type ProviderKey, type ProvinceCode } from "./catalogue";
 import { buildQuote, type ProviderQuote, type QuoteInput, type QuoteResult } from "./quote-engine";
-import { brandLinesHtml, ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELECOM_BRAND_LINES, TELUS_BRAND_LINES, TELUS_GREEN, TELUS_NOT_AUTHORIZED_NOTICE, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
+import { quoteFooterHtml, quoteFooterText } from "./quote-footer";
+import { ROGERS_XFINITY_CROSS_SELL_NOTE, ROGERS_XFINITY_LOGO_ASSET, ROGERS_XFINITY_NAME, ROGERS_XFINITY_NOTICE, TELUS_GREEN, TELUS_NOT_AUTHORIZED_NOTICE, TELUS_MOBILITY_BYOD_NOTE, TELUS_MOBILITY_DEALER_NOTICE, TELUS_MOBILITY_NOTICE, TELECOM_CONTRACT_TERM_MONTHS, TELECOM_INTERNET_BENEFITS, TELECOM_LOGO_ASSETS, TELECOM_NOT_DEALER_NOTICE, TELECOM_PROVIDERS } from "./config";
 import { applicablePromotions, creditText, oneTimeBillCreditText, oneTimeCreditText, promotionNotice, type Promotion, type PromotionNotice } from "./promotions";
 
 export type QuoteCustomer = {
@@ -44,6 +45,8 @@ export type QuoteDocProvider = {
   bundleNotice?: string;
   // Rogers Xfinity Residential: residential-address / eligibility notice.
   residentialNotice?: string;
+  // TELUS Business Mobility: availability / BYOD notice. Optional so older frozen quotations still render.
+  mobilityNotice?: string;
   // Branding: "xfinity" = Rogers Xfinity logo (residential internet, AB/BC only).
   brand?: "xfinity";
   optionLabel?: string;
@@ -112,17 +115,24 @@ export function signatureSenderLines(senderName: string): string[] {
   return !name || /^winsalot(\s+corp\.?)?$/i.test(name) ? [] : [name];
 }
 
-export function standardBrandLines(doc?: Pick<QuoteDocument, "providers">): string[] {
-  // A TELUS-only quotation never carries the Bell/Rogers "sales partner" line.
-  return isTelusOnly(doc) ? [...TELUS_BRAND_LINES] : [...TELECOM_BRAND_LINES];
+// Every telecom quotation carries the same footer (see quote-footer.ts), whatever the provider.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function standardBrandLines(_doc?: Pick<QuoteDocument, "providers">): string[] {
+  return quoteFooterText();
+}
+
+export function isMobilityOnly(doc?: Pick<QuoteDocument, "providers">): boolean {
+  return !!doc && doc.providers.length > 0 && doc.providers.every((p) => p.provider === "telusmobility");
 }
 
 export function isTelusOnly(doc?: Pick<QuoteDocument, "providers">): boolean {
-  return !!doc && doc.providers.length > 0 && doc.providers.every((p) => p.provider === "telus");
+  // TELUS Internet and TELUS Business Mobility share the TELUS footer and not-authorized wording.
+  return !!doc && doc.providers.length > 0 && doc.providers.every((p) => p.provider === "telus" || p.provider === "telusmobility");
 }
 
 // Footer / closing notice: TELUS-only quotes use the not-authorized wording.
 export function dealerNoticeFor(doc: Pick<QuoteDocument, "providers">): string {
+  if (isMobilityOnly(doc)) return TELUS_MOBILITY_DEALER_NOTICE;
   return isTelusOnly(doc) ? TELUS_NOT_AUTHORIZED_NOTICE : TELECOM_NOT_DEALER_NOTICE;
 }
 
@@ -187,6 +197,11 @@ export function buildQuoteDocument(args: {
           }]),
         ]
       : [];
+    // TELUS Business Mobility summary (rendered by the same row layout as the internet rows).
+    const tm = q.provider === "telusmobility" ? input.selections.telusmobility?.telusMobility : undefined;
+    if (tm && q.errors.length === 0) {
+      internetRows.push({ label: "Plan type", value: TELUS_MOBILITY_PLAN_LABELS[tm.plan] }, { label: "Number of lines", value: String(tm.lines) });
+    }
     const applicablePromos = applicablePromotions(args.promotions ?? [], { provider: q.provider, province: input.province, internetId: internetId ?? undefined, asOf: input.asOf, residential: internet?.line === "xfinity" });
     const promoNotices = applicablePromos.map(promotionNotice);
     // Internet credits (Bell CA$350, Rogers CA$600) are shown in the same green
@@ -243,6 +258,7 @@ export function buildQuoteDocument(args: {
       ...(billCredits.length ? { billCredits } : {}),
       ...(benefits ? { benefits } : {}),
       ...(internet?.pricingType === "bundled" ? { bundleNotice: ROGERS_BUNDLE_NOTICE } : {}),
+      ...(q.provider === "telusmobility" ? { mobilityNotice: tm?.plan === "byod" ? `${TELUS_MOBILITY_BYOD_NOTE} ${TELUS_MOBILITY_NOTICE}` : TELUS_MOBILITY_NOTICE } : {}),
       ...(internet?.line === "xfinity" ? { brand: "xfinity" as const, residentialNotice: `${ROGERS_XFINITY_NOTICE} ${ROGERS_XFINITY_CROSS_SELL_NOTE}` } : {}),
       optionLabel: q.optionLabel,
       optionIndex,
@@ -276,7 +292,7 @@ export function buildQuoteDocument(args: {
     isPreview: !result.issuable,
     previewReason: result.issuable ? null : (result.notice ?? "This quotation has errors or missing selections."),
     disclaimer: result.disclaimer,
-    dealerNotice: providers.length > 0 && providers.every((p) => p.provider === "telus") ? TELUS_NOT_AUTHORIZED_NOTICE : TELECOM_NOT_DEALER_NOTICE,
+    dealerNotice: dealerNoticeFor({ providers }),
     brandLines: standardBrandLines({ providers }),
     ...(providers.some((p) => (p.optionCount ?? 1) > 1) ? { alternativesNote: ALTERNATIVES_NOTE } : {}),
     ...(args.revisionOf ? { revisionOf: args.revisionOf } : {}),
@@ -321,7 +337,7 @@ function optionTitle(p: QuoteDocProvider): string {
 export function quoteEmailSubject(doc: Pick<QuoteDocument, "ref" | "providers" | "request">): string {
   if (doc.request?.addressType === "residential") return `Your ${ROGERS_XFINITY_NAME} Quotation ${doc.ref}`;
   const keys = new Set(doc.providers.map((p) => p.provider));
-  const who = keys.has("bell") && keys.has("rogers") ? "Bell & Rogers" : keys.has("telus") ? "TELUS" : keys.has("rogers") ? "Rogers" : "Bell";
+  const who = keys.has("bell") && keys.has("rogers") ? "Bell & Rogers" : keys.has("telusmobility") ? "TELUS Mobility" : keys.has("telus") ? "TELUS" : keys.has("rogers") ? "Rogers" : "Bell";
   return `Your ${who} Business Quotation ${doc.ref}`;
 }
 
@@ -338,9 +354,11 @@ export function buildQuoteEmailText(doc: QuoteDocument, senderName: string, opts
     ...(doc.alternativesNote ? [doc.alternativesNote, ""] : []),
     ...doc.providers.flatMap((p) => [
       `${optionTitle(p)}: ${p.subtotal} per month before tax${p.taxes.length ? ` + ${p.taxes.map((t) => `${t.name} ${t.amount}`).join(" + ")}` : ""} = ${p.monthlyTotal} per month after tax${p.term ? ` (${p.term})` : ""}${p.oneTime ? `; one-time charges ${p.oneTime.total} including tax${p.residentialNotice ? ` (${p.oneTime.rows.map((r) => `${r.label.toLowerCase()} ${r.amount} before tax`).join(", ")})` : ""}` : ""}.`,
+      ...(p.provider === "telusmobility" ? p.lines.map((l) => `  ${l.label} x ${l.qty}: ${l.total} per month before tax`) : []),
       ...(p.planDetails ?? []).flatMap((d) => [`  ${d.plan}:`, ...d.features.map((f) => `  - ${f.highlight ? `**${f.text}**` : f.text}`)]),
       ...(p.bundleNotice ? [`  - ${p.bundleNotice}`] : []),
       ...(p.residentialNotice ? [`  - ${p.residentialNotice}`] : []),
+      ...(p.mobilityNotice ? [`  - ${p.mobilityNotice}`] : []),
       ...(p.billCredits ?? []).map((c) => `  - ${c.text}. ${c.note}`),
       ...(p.benefits ? [`  ${p.benefits.heading}:`, ...p.benefits.items.map((i) => `  - ${i.label} - ${i.strike ? `${i.strike} ` : ""}${i.value}`)] : []),
     ]),
@@ -393,21 +411,24 @@ export function buildQuoteEmailHtml(doc: QuoteDocument, senderName: string, opts
         .join("");
       const bundleNotice = p.bundleNotice ? `<div style="margin-top:8px;padding:8px;background:#fffbeb;border-left:3px solid #b45309;font-size:12px;color:#78350f">${esc(p.bundleNotice)}</div>` : "";
       const residentialNotice = p.residentialNotice ? `<div style="margin-top:8px;padding:8px;background:#f8fafc;border-left:3px solid ${meta.accent};font-size:12px;color:#334155">${esc(p.residentialNotice)}</div>` : "";
+      const mobilityNotice = p.mobilityNotice ? `<div style="margin-top:8px;padding:8px;background:#f8fafc;border-left:3px solid ${meta.accent};font-size:12px;color:#334155">${esc(p.mobilityNotice)}</div>` : "";
       const billCredits = (p.billCredits ?? [])
         .map((c) => `<div style="margin-top:8px;padding:8px;background:#ecfdf5;border:2px solid #15803d;border-radius:6px"><div style="font-size:14px;font-weight:bold;color:#15803d">${esc(c.text)}</div><div style="font-size:12px;color:#14532d;margin-top:2px">${esc(c.note)}</div></div>`)
         .join("");
       const priceRows = `<tr><td style="padding-top:6px;color:#475569">Monthly price (before tax)</td><td style="padding-top:6px;text-align:right">${esc(p.subtotal)}</td></tr>${p.taxes.map((t) => `<tr><td style="padding:2px 0;color:#475569">${esc(t.name)}</td><td style="padding:2px 0;text-align:right">${esc(t.amount)}</td></tr>`).join("")}`;
-      const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("") + priceRows;
+      // TELUS Business Mobility: itemize plan lines and device charges so the email matches the PDF.
+      const lineRows = p.provider === "telusmobility" ? p.lines.map((l) => `<tr><td style="padding:2px 0;color:#475569">${esc(l.label)} &times; ${l.qty}</td><td style="padding:2px 0;text-align:right">${esc(l.total)}</td></tr>`).join("") : "";
+      const rows = p.internetRows.map((r) => `<tr><td style="padding:2px 0;color:#475569">${esc(r.label)}</td><td style="padding:2px 0;text-align:right">${esc(r.value)}</td></tr>`).join("") + lineRows + priceRows;
       return `<div style="border:1px solid #e2e8f0;border-top:4px solid ${meta.accent};border-radius:8px;padding:14px;margin:12px 0">
-<img src="${site}${p.brand === "xfinity" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.provider === "telus" ? "TELUS" : p.providerName)}" height="${p.brand === "xfinity" ? 64 : 32}" style="height:${p.brand === "xfinity" ? 64 : 32}px;width:auto;max-width:100%;display:block;margin-bottom:8px;background:#ffffff;border:0">${p.provider === "telus" ? `<div style="height:3px;background:${TELUS_GREEN};margin:-2px 0 8px"></div>` : ""}
+<img src="${site}${p.brand === "xfinity" ? ROGERS_XFINITY_LOGO_ASSET : TELECOM_LOGO_PATH[p.provider]}" alt="${esc(p.provider === "telus" || p.provider === "telusmobility" ? "TELUS" : p.providerName)}" height="${p.brand === "xfinity" ? 64 : 32}" style="height:${p.brand === "xfinity" ? 64 : 32}px;width:auto;max-width:100%;display:block;margin-bottom:8px;background:#ffffff;border:0">${p.provider === "telus" || p.provider === "telusmobility" ? `<div style="height:3px;background:${TELUS_GREEN};margin:-2px 0 8px"></div>` : ""}
 ${p.residentialNotice ? `<div style="font-size:15px;font-weight:bold;color:${meta.accent};margin-bottom:6px">${esc(p.providerName)}</div>` : ""}
 ${(p.optionCount ?? 1) > 1 ? `<div style="font-size:13px;font-weight:bold;margin-bottom:6px">Option ${p.optionIndex} of ${p.optionCount}${p.optionLabel ? ` - ${esc(p.optionLabel)}` : ""}</div>` : ""}
 <table style="width:100%;font-size:14px;border-collapse:collapse">${rows}<tr><td style="padding-top:6px"><strong>Monthly total (after tax)</strong></td><td style="padding-top:6px;text-align:right"><strong>${esc(p.monthlyTotal)}</strong></td></tr></table>
-${planDetails}${bundleNotice}${residentialNotice}${benefits}${oneTime}${billCredits}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
+${planDetails}${bundleNotice}${residentialNotice}${mobilityNotice}${benefits}${oneTime}${billCredits}${p.term ? `<div style="font-size:12px;color:#475569;margin-top:4px">${esc(p.term)}</div>` : ""}${promos}</div>`;
     })
     .join("");
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1e293b">
-<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(brand[0] ?? "Winsalot Corp.")}</strong>${brand[1] ? `<div style="font-size:13px;color:#475569;margin-top:2px">${esc(brand[1])}</div>` : ""}</div>
+<div style="border-bottom:3px solid #1e3a8a;padding-bottom:8px;margin-bottom:12px"><strong style="font-size:18px;color:#1e3a8a">${esc(brand[0] ?? "Winsalot Corp.")}</strong></div>
 <p>Hello ${esc(doc.customer.contactName)},</p>
 <p>Thank you for your interest. Your ${doc.request?.addressType === "residential" ? "" : "business "}quotation <strong>${esc(doc.ref)}</strong> is below and attached as a PDF.</p>
 ${doc.alternativesNote ? `<p style="font-size:13px;background:#f1f5f9;padding:8px;border-radius:6px"><strong>${esc(doc.alternativesNote)}</strong></p>` : ""}
@@ -416,10 +437,10 @@ ${doc.comparison ? `<p><strong>${esc(doc.comparison)}</strong></p>` : ""}
 ${doc.validUntil ? `<p style="font-size:13px">This quotation is valid until ${esc(doc.validUntil)}.</p>` : ""}
 <p style="font-size:12px;color:#475569">${esc(doc.disclaimer)}</p>
 <p>Reply to this email with any questions, or to let us know you would like to proceed.</p>
-<p>${[...signatureSenderLines(senderName).map(esc), brandLinesHtml(brand, esc)].join("<br>")}</p>
+<p>${[...signatureSenderLines(senderName).map(esc), quoteFooterHtml(esc)].join("<br>")}</p>
 <p style="font-size:11px;color:#94a3b8">${esc(dealerNoticeFor(doc))}</p>
 ${opts.unsubscribeUrl ? `<p style="font-size:11px;color:#94a3b8"><a href="${esc(opts.unsubscribeUrl)}" style="color:#94a3b8">Unsubscribe</a> from emails from us.</p>` : ""}
 </div>`;
 }
 
-const TELECOM_LOGO_PATH: Record<ProviderKey, string> = { bell: TELECOM_LOGO_ASSETS.bell ?? "", rogers: TELECOM_LOGO_ASSETS.rogers ?? "", telus: TELECOM_LOGO_ASSETS.telus ?? "" };
+const TELECOM_LOGO_PATH: Record<ProviderKey, string> = { bell: TELECOM_LOGO_ASSETS.bell ?? "", rogers: TELECOM_LOGO_ASSETS.rogers ?? "", telus: TELECOM_LOGO_ASSETS.telus ?? "", telusmobility: TELECOM_LOGO_ASSETS.telusmobility ?? "" };

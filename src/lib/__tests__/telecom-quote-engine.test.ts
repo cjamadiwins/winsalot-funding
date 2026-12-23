@@ -26,7 +26,7 @@ describe("catalogue seed matches the supplied price sheet", () => {
   it("Bell Quebec pricing (standby)", () => {
     expect([5, 10, 15, 25].map((s) => price(`bell-qc-${s}`))).toEqual([4495, 4495, 4495, 4495]);
     expect([50, 100, 1000, 1500, 3000, 8000].map((s) => price(`bell-qc-${s}`))).toEqual([5995, 5995, 6995, 7495, 8495, 14995]);
-    const qc = MOCK_CATALOGUE.items.filter((i) => i.provinces.includes("QC"));
+    const qc = MOCK_CATALOGUE.items.filter((i) => i.provider === "bell" && i.provinces.includes("QC"));
     expect(qc.length).toBe(10);
     for (const i of qc.filter((x) => x.speedMbps !== 8000)) {
       expect([i.termMonths, i.termConfirmed, i.signupCreditCents, i.creditMonth, i.creditConfirmed]).toEqual([36, true, 35000, 2, true]);
@@ -41,7 +41,7 @@ describe("catalogue seed matches the supplied price sheet", () => {
     expect(itemsFor(MOCK_CATALOGUE, "bell", "internet", "ON", ASOF).length).toBe(10);
   });
   it("Quebec is on standby until an admin activates it", () => {
-    expect(quotableProvinces(MOCK_CATALOGUE)).toEqual(["ON", "AB", "BC", "SK", "MB"]);
+    expect(quotableProvinces(MOCK_CATALOGUE)).toEqual(["ON", "AB", "BC", "SK", "MB", "NB", "NL", "NS", "PE", "YT", "NT", "NU"]);
     const blocked = buildQuote({ province: "QC", mode: "bell", selections: { bell: { internetId: "bell-qc-1000" } }, asOf: ASOF }, MOCK_CATALOGUE);
     expect(blocked.quotes).toEqual([]);
     expect(blocked.issuable).toBe(false);
@@ -151,7 +151,7 @@ describe("promotion expiry, validation and references", () => {
   it("rejects bad quantities and an unsupported province", () => {
     const q = buildQuote({ province: "ON", mode: "rogers", selections: { rogers: { mobileLines: [{ planId: "rogers-mobile-40", qty: 1.5 }] } }, asOf: ASOF }, MOCK_CATALOGUE).quotes[0];
     expect(q.errors.length).toBeGreaterThan(0);
-    expect(buildQuote({ province: "NS" as never, mode: "bell", selections: {}, asOf: ASOF }, MOCK_CATALOGUE).quotes).toEqual([]);
+    expect(buildQuote({ province: "XX" as never, mode: "bell", selections: {}, asOf: ASOF }, MOCK_CATALOGUE).quotes).toEqual([]);
   });
   it("quote references are stable and parse back", () => {
     expect(formatQuoteRef(2026, 123)).toBe("WQ-2026-000123");

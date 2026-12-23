@@ -8,6 +8,14 @@ import {
   type CatalogueItem,
   type ProviderKey,
   type ProvinceCode,
+  type TelusMobilityPlanType,
+  TELUS_MOBILITY_DEVICE_MAX_LINES,
+  TELUS_MOBILITY_IDS,
+  TELUS_MOBILITY_MAX_LINES,
+  TELUS_MOBILITY_QUEBEC_NOTICE,
+  TELUS_MOBILITY_STANDBY_EXEMPT,
+  taxRateConfirmedFor,
+  TELUS_MOBILITY_PLAN_LABELS,
 } from "./catalogue";
 
 // Pure quote calculator. No I/O, no clock, no randomness: the same inputs
@@ -24,7 +32,9 @@ import {
 export const QUOTE_DISCLAIMER =
   "All quotations are subject to service availability, eligibility and final provider approval. Pricing, terms and promotions may change without notice.";
 
-export type QuoteMode = "bell" | "rogers" | "telus" | "compare";
+export type QuoteMode = "bell" | "rogers" | "telus" | "telusmobility" | "compare";
+
+export const QUOTE_PROVINCE_CODES: ProvinceCode[] = ["ON", "AB", "BC", "SK", "MB", "QC", "NB", "NL", "NS", "PE", "YT", "NT", "NU"];
 
 export type QuoteLayout = "separate" | "combined";
 
@@ -45,6 +55,15 @@ export type ProviderSelection = {
   layout?: QuoteLayout;
   mobileLines?: { planId: string; qty: number }[];
   landlineQty?: number;
+  // TELUS Business Mobility only: BYOD or Device Plan, number of lines, and (Device Plan)
+  // one device per line. The per-line plan prices come from the catalogue.
+  telusMobility?: TelusMobilitySelection;
+};
+
+export type TelusMobilitySelection = {
+  plan: TelusMobilityPlanType;
+  lines: number;
+  devices?: { deviceId: string; qty: number }[];
 };
 
 // When the province changes, drops every selected package that is not offered in
@@ -54,14 +73,16 @@ export function pruneSelectionsForProvince(
   sel: Partial<Record<ProviderKey, ProviderSelection>>, cat: Catalogue, province: ProvinceCode, asOf: string, addressType: AddressType = "commercial",
 ): Partial<Record<ProviderKey, ProviderSelection>> {
   const out: Partial<Record<ProviderKey, ProviderSelection>> = {};
-  for (const provider of ["bell", "rogers", "telus"] as ProviderKey[]) {
+  for (const provider of ["bell", "rogers", "telus", "telusmobility"] as ProviderKey[]) {
     const s = sel[provider];
     if (!s) continue;
-    const ok = (kind: "internet" | "mobility" | "landline") => new Set(itemsFor(cat, provider, kind, province, asOf, addressType).map((i) => i.id));
+    const ok = (kind: "internet" | "mobility" | "landline" | "device") => new Set(itemsFor(cat, provider, kind, province, asOf, addressType).map((i) => i.id));
     const internet = ok("internet");
     const mobility = ok("mobility");
+    const devices = ok("device");
     out[provider] = {
       ...s,
+      ...(s.telusMobility ? { telusMobility: mobility.size ? { ...s.telusMobility, devices: (s.telusMobility.devices ?? []).filter((d) => devices.has(d.deviceId)) } : undefined } : {}),
       ...(s.internetId !== undefined ? { internetId: s.internetId && internet.has(s.internetId) ? s.internetId : null } : {}),
       ...(s.internetIds ? { internetIds: s.internetIds.filter((id) => internet.has(id)) } : {}),
       ...(s.mobileLines ? { mobileLines: s.mobileLines.filter((l) => mobility.has(l.planId)) } : {}),
@@ -150,6 +171,36 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   };
   const byId = new Map(cat.items.map((i) => [i.id, i]));
 
+  // TELUS Business Mobility: first line + additional lines at the plan's own prices, then
+  // (Device Plan only) one monthly device charge per line. Plans and devices come from the
+  // catalogue; nothing here reads a Bell or Rogers rule, credit, promotion or term.
+  function addTelusMobility(tm: TelusMobilitySelection | undefined) {
+    if (!tm) return;
+    if (tm.plan !== "byod" && tm.plan !== "device") { q.errors.push("Choose BYOD or a Device Plan."); return; }
+    const n = tm.lines;
+    if (!Number.isInteger(n) || n < 1 || n > TELUS_MOBILITY_MAX_LINES) { q.errors.push(`Number of lines must be a whole number from 1 to ${TELUS_MOBILITY_MAX_LINES}.`); return; }
+    if (tm.plan === "device" && n > TELUS_MOBILITY_DEVICE_MAX_LINES) { q.errors.push(`Device Plans are limited to ${TELUS_MOBILITY_DEVICE_MAX_LINES} lines until pricing for 3 or more lines is confirmed.`); return; }
+    if (input.province === "QC") q.warnings.push(TELUS_MOBILITY_QUEBEC_NOTICE);
+    const ids = tm.plan === "byod" ? [TELUS_MOBILITY_IDS.byodFirst, TELUS_MOBILITY_IDS.byodAdditional] : [TELUS_MOBILITY_IDS.deviceFirst, TELUS_MOBILITY_IDS.deviceAdditional];
+    const first = addLine(ids[0], 1);
+    if (first) added.push({ item: first, qty: 1 });
+    if (n > 1) { const more = addLine(ids[1], n - 1); if (more) added.push({ item: more, qty: n - 1 }); }
+    const devices = new Map<string, number>();
+    for (const d of tm.devices ?? []) if (d.qty > 0) devices.set(d.deviceId, (devices.get(d.deviceId) ?? 0) + d.qty);
+    const deviceCount = [...devices.values()].reduce((a, b) => a + b, 0);
+    if (tm.plan === "byod") {
+      if (deviceCount > 0) q.errors.push("Devices are available with Device Plans only. Remove the devices or choose a Device Plan.");
+      return;
+    }
+    if (deviceCount !== n) { q.errors.push(`Select one device for each line: ${n} line${n === 1 ? "" : "s"} need${n === 1 ? "s" : ""} ${n} device${n === 1 ? "" : "s"}, ${deviceCount} selected.`); return; }
+    for (const [id, dq] of devices) {
+      const item = byId.get(id);
+      if (!item || item.kind !== "device") { q.errors.push(`Unknown device "${id}".`); continue; }
+      const it = addLine(id, dq);
+      if (it) added.push({ item: it, qty: dq });
+    }
+  }
+
   function addLine(id: string, qty: number) {
     const item = byId.get(id);
     if (!item || item.provider !== provider) { q.errors.push(`Unknown ${provider} item "${id}".`); return null; }
@@ -170,6 +221,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   }
 
   const added: { item: CatalogueItem; qty: number }[] = [];
+  if (provider === "telusmobility") addTelusMobility(sel.telusMobility);
   if (sel.internetId) { const it = addLine(sel.internetId, 1); if (it) { added.push({ item: it, qty: 1 }); q.internetId = it.id; } }
   for (const m of sel.mobileLines ?? []) { if (m.qty === 0) continue; const it = addLine(m.planId, m.qty); if (it) added.push({ item: it, qty: m.qty }); }
   if (sel.landlineQty && sel.landlineQty > 0) {
@@ -208,7 +260,7 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   const rate = cat.taxRates.find((t) => t.province === input.province);
   if (!rate) q.errors.push(`No tax rate configured for ${input.province}.`);
   else {
-    if (!rate.confirmed) q.warnings.push(`${input.province} tax rates are not yet confirmed by an administrator.`);
+    if (!taxRateConfirmedFor(rate, provider)) q.warnings.push(`${input.province} tax rates are not yet confirmed by an administrator.`);
     if (cat.settings.priceTaxTreatment === "inclusive") q.warnings.push("Prices are treated as tax-inclusive; no tax added.");
     else {
       for (const c of rate.components) q.taxes.push({ name: c.name, cents: pct(q.subtotalCents, c.rateBps) });
@@ -251,6 +303,10 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
   if (input.currentMonthlyBillCents != null && q.errors.length === 0) q.monthlySavingsCents = input.currentMonthlyBillCents - q.monthlyTotalCents;
 
   q.optionLabel = q.lines.map((l) => (l.qty > 1 ? `${l.label} x${l.qty}` : l.label)).join(" + ");
+  if (provider === "telusmobility" && sel.telusMobility && q.errors.length === 0) {
+    const n = sel.telusMobility.lines;
+    q.optionLabel = `${TELUS_MOBILITY_PLAN_LABELS[sel.telusMobility.plan]}, ${n} line${n === 1 ? "" : "s"}`;
+  }
   q.warnings = [...new Set(q.warnings)];
   return q;
 }
@@ -262,6 +318,8 @@ function quoteProvider(provider: ProviderKey, input: QuoteInput, cat: Catalogue,
 //  - separate: every internet package, every mobility plan and the landline
 //    is its own option (each with its own quantity).
 export function expandOptions(sel: ProviderSelection, cat: Catalogue): ProviderSelection[] {
+  // TELUS Business Mobility is one configured quotation (plan type, lines, devices), never alternatives.
+  if (sel.telusMobility) return [{ telusMobility: sel.telusMobility }];
   // Options always follow the catalogue display order (lowest to highest speed,
   // then mobility, then landline), never the order packages were clicked.
   const rank = (id: string) => displayRank(cat, id);
@@ -282,7 +340,7 @@ export function expandOptions(sel: ProviderSelection, cat: Catalogue): ProviderS
 }
 
 export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
-  if (!["ON", "AB", "BC", "SK", "MB", "QC"].includes(input.province) || cat.settings.standbyProvinces.includes(input.province)) {
+  if (!QUOTE_PROVINCE_CODES.includes(input.province) || (cat.settings.standbyProvinces.includes(input.province) && !(input.mode === "telusmobility" && TELUS_MOBILITY_STANDBY_EXEMPT.includes(input.province)))) {
     return { province: input.province, quotes: [], cheaper: null, disclaimer: QUOTE_DISCLAIMER, issuable: false, notice: `${input.province} is not open for quoting.` };
   }
   // Side by side: only providers that have something quotable in this province
@@ -310,7 +368,7 @@ export function buildQuote(input: QuoteInput, cat: Catalogue): QuoteResult {
     const [b, r] = quotes;
     cheaper = b.monthlyTotalCents === r.monthlyTotalCents ? "tie" : b.monthlyTotalCents < r.monthlyTotalCents ? "bell" : "rogers";
   }
-  const taxConfirmed = cat.taxRates.some((t) => t.province === input.province && t.confirmed) && cat.settings.priceTaxTreatmentConfirmed;
+  const taxConfirmed = quotes.length > 0 && quotes.every((q) => taxRateConfirmedFor(cat.taxRates.find((t) => t.province === input.province), q.provider)) && cat.settings.priceTaxTreatmentConfirmed;
   const issuable = taxConfirmed && quotes.every((q) => q.errors.length === 0 && q.lines.length > 0);
   return {
     province: input.province, quotes, cheaper, disclaimer: QUOTE_DISCLAIMER, issuable, ...(truncated ? { truncated } : {}),

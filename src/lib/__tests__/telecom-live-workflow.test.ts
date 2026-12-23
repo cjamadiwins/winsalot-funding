@@ -6,7 +6,7 @@ import { buildQuoteDocument, buildQuoteEmailHtml, buildQuoteEmailText, type Quot
 import { applicablePromotions, DEFAULT_PROMOTIONS, promotionNotice, validatePromotion, type Promotion } from "../telecom/promotions";
 import { recordFollowUp, recordQuoteResponse } from "../telecom/workflow";
 import { buildQuote } from "../telecom/quote-engine";
-import { TELECOM_BRAND_LINES } from "../telecom/config";
+import { QUOTE_FOOTER_LINES } from "../telecom/quote-footer";
 import { submissionDedupeKeys } from "../telecom/submission";
 import {
   approveReferral, cancelCommissionSale, emailQuote, forwardApprovedReferral, recordMilestone, recordPartnerPayment,
@@ -336,12 +336,12 @@ describe("Rogers CA$600 promotion", () => {
 describe("branding and customer email", () => {
   it("carries the three brand lines, the dealer notice and the promotion in text and HTML", () => {
     const doc = docWithPromos([ROGERS_PROMO]);
-    expect(doc.brandLines).toEqual([...TELECOM_BRAND_LINES]);
+    expect(doc.brandLines).toEqual(["Winsalot Corp.", "", ...QUOTE_FOOTER_LINES.slice(1)]);
     const text = buildQuoteEmailText(doc, "Test Agent", { unsubscribeUrl: "https://example.test/unsubscribe/abc" }).body;
     const html = buildQuoteEmailHtml(doc, "Test Agent", { siteUrl: "https://example.test/", unsubscribeUrl: "https://example.test/unsubscribe/abc" });
     for (const body of [text, html]) {
-      expect(body).toContain("Business Telecommunications Solutions");
-      expect(body).toContain("Prepared on behalf of Sarsh Solutions, a Bell and Rogers sales partner.");
+      expect(body).toContain("647-300-1270");
+      expect(body).toContain("Bell, Rogers and TELUS Sales Partner");
       expect(body).toContain("not presented as a directly authorized Bell or Rogers dealer");
       expect(body).toContain("CA$600.00 one-time bill credit applied to your bill");
       expect(body).toContain("/unsubscribe/abc");
@@ -511,7 +511,7 @@ describe("Rogers quotation matches the Bell template", () => {
     expect(html).toContain("#DA291C");
     expect(both.disclaimer).toBe(QUOTE_DISCLAIMER); // general disclaimer retained for the PDF footer
     expect(text).toContain("Winsalot Corp.");
-    expect(text).toContain("on behalf of Sarsh Solutions");
+    expect(text).toContain("On behalf of Sarsh Solutions");
   });
   it("a Rogers quote with no internet plan, an expired or inactive promotion, or another province gets no credit", () => {
     expect(mkDoc("ON", "rogers", { rogers: {} }).providers[0].promotions).toEqual([]);
