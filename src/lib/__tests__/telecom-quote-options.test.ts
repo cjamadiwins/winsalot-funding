@@ -192,10 +192,10 @@ import { parseQuoteListFilter, QUOTE_LIST_FILTERS, QUOTE_LIST_MODE } from "../te
 
 describe("saved quotations filter and branding for all three quotation types", () => {
   it("filters are independent of the campaign switcher and map to stored modes", () => {
-    expect(QUOTE_LIST_FILTERS.map((f) => f.label)).toEqual(["All Quotations", "Bell", "Rogers", "TELUS", "Bell & Rogers"]);
+    expect(QUOTE_LIST_FILTERS.map((f) => f.label)).toEqual(["All Quotations", "Bell", "Rogers", "TELUS", "TELUS Mobility", "Bell & Rogers"]);
     expect(parseQuoteListFilter(undefined)).toBe("all");
     expect(parseQuoteListFilter("nope")).toBe("all");
-    expect(QUOTE_LIST_MODE).toEqual({ bell: "bell", rogers: "rogers", telus: "telus", both: "compare" });
+    expect(QUOTE_LIST_MODE).toEqual({ bell: "bell", rogers: "rogers", telus: "telus", telusmobility: "telusmobility", both: "compare" });
     expect(parseQuoteListFilter("both")).toBe("both");
   });
   const cases: [QuoteMode, { bell?: ProviderSelection; rogers?: ProviderSelection }][] = [

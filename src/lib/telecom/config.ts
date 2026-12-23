@@ -13,7 +13,7 @@ export function isTelecomEnabled(env: Record<string, string | undefined> = proce
 
 export const TELECOM_BASE_PATH = "/telecom";
 
-export type TelecomProviderKey = "bell" | "rogers" | "telus";
+export type TelecomProviderKey = "bell" | "rogers" | "telus" | "telusmobility";
 
 // Brand accents only. No logo is bundled until Winsalot supplies approved
 // artwork and confirms brand-usage permission; until then providers render
@@ -27,6 +27,8 @@ export const TELECOM_PROVIDERS: Record<
   // TELUS purple #4B286D with green #66CC00 as the secondary accent. Alberta and
   // British Columbia only, offered when Bell or Rogers service is unavailable.
   telus: { key: "telus", name: "TELUS Internet", accent: "#4B286D", accentSoft: "#f1ebf6", href: "/telecom/telus", tagline: "Internet, Wireless Home Internet (AB & BC)" },
+  // TELUS Business Mobility: nationwide, kept separate from TELUS Internet. Same TELUS logo and purple.
+  telusmobility: { key: "telusmobility", name: "TELUS Business Mobility", accent: "#4B286D", accentSoft: "#f1ebf6", href: "/telecom/telus-mobility", tagline: "BYOD and Device Plans, nationwide" },
 };
 
 // Rogers Xfinity Residential (Alberta and British Columbia): shown on residential
@@ -135,6 +137,7 @@ export const TELECOM_NAV_LINKS: TelecomNavLink[] = [
   { label: "Bell Business", href: "/telecom/bell" },
   { label: "Rogers Business", href: "/telecom/rogers" },
   { label: "TELUS Internet", href: "/telecom/telus" },
+  { label: "TELUS Mobility", href: "/telecom/telus-mobility" },
   { label: "Telecom Call Lists", href: "/telecom/call-lists" },
   { label: "Pricing Catalogue", href: "/telecom/pricing" },
   { label: "Customer Quotations", href: "/telecom/quotes" },
@@ -159,6 +162,7 @@ export const TELECOM_LOGO_ASSETS: Record<TelecomProviderKey, string | null> = {
   bell: "/telecom-logos/bell-logo.jpg",
   rogers: "/telecom-logos/rogers-logo.jpg",
   telus: "/telecom-logos/telus-logo.jpg",
+  telusmobility: "/telecom-logos/telus-logo.jpg", // the existing TELUS logo
 };
 
 // Width / height of each logo file (margins trimmed, artwork and brand colours
@@ -168,29 +172,31 @@ export const TELECOM_LOGO_ASPECT: Record<TelecomProviderKey, number> = {
   bell: 727 / 458,
   rogers: 996 / 294,
   telus: 1007 / 198,
+  telusmobility: 1007 / 198,
 };
 
 export type TelecomProviderFilter = TelecomProviderKey | "all";
 
 export function parseProviderFilter(value: string | string[] | undefined | null): TelecomProviderFilter {
   const v = Array.isArray(value) ? value[0] : value;
-  return v === "bell" || v === "rogers" || v === "telus" ? v : "all";
+  return v === "bell" || v === "rogers" || v === "telus" || v === "telusmobility" ? v : "all";
 }
 
 // Saved Quotations list filter (independent of the campaign switcher).
-export type QuoteListFilter = "all" | "bell" | "rogers" | "telus" | "both";
+export type QuoteListFilter = "all" | "bell" | "rogers" | "telus" | "telusmobility" | "both";
 export const QUOTE_LIST_FILTERS: { key: QuoteListFilter; label: string }[] = [
   { key: "all", label: "All Quotations" },
   { key: "bell", label: "Bell" },
   { key: "rogers", label: "Rogers" },
   { key: "telus", label: "TELUS" },
+  { key: "telusmobility", label: "TELUS Mobility" },
   { key: "both", label: "Bell & Rogers" },
 ];
 // Stored quote mode for each filter ("compare" = Bell & Rogers combined).
-export const QUOTE_LIST_MODE: Record<Exclude<QuoteListFilter, "all">, "bell" | "rogers" | "telus" | "compare"> = { bell: "bell", rogers: "rogers", telus: "telus", both: "compare" };
+export const QUOTE_LIST_MODE: Record<Exclude<QuoteListFilter, "all">, "bell" | "rogers" | "telus" | "telusmobility" | "compare"> = { bell: "bell", rogers: "rogers", telus: "telus", telusmobility: "telusmobility", both: "compare" };
 export function parseQuoteListFilter(value: string | string[] | undefined | null): QuoteListFilter {
   const v = Array.isArray(value) ? value[0] : value;
-  return v === "bell" || v === "rogers" || v === "telus" || v === "both" ? v : "all";
+  return v === "bell" || v === "rogers" || v === "telus" || v === "telusmobility" || v === "both" ? v : "all";
 }
 
 // HTML for brand/signature lines: escaped, with the phone number as a tap-to-call link.
@@ -231,3 +237,21 @@ export const TELECOM_TELUS_BUSINESS_URL = TELECOM_TELUS_FIBRE_URL;
 export const TELECOM_TELUS_WIRELESS_URL = "https://www.telus.com/WirelessHomeInternet";
 export const TELECOM_TELUS_BUSINESS_LABEL = "TELUS – Business Internet Availability";
 export const TELECOM_TELUS_WIRELESS_LABEL = "TELUS – Wireless Home Internet Availability";
+
+// TELUS Business Mobility quotes. Same TELUS footer and not-authorized wording as TELUS
+// Internet: no Bell/Rogers "sales partner" line is reused, because no TELUS sales-partner
+// relationship is confirmed anywhere in this system.
+export const TELUS_MOBILITY_NOTICE =
+  "TELUS Business Mobility is available across Canada, subject to service availability. Pricing is before tax; provincial taxes are shown on this quotation.";
+export const TELUS_MOBILITY_BYOD_NOTE = "Bring Your Own Device: the customer supplies their own compatible device.";
+
+// TELUS Business Mobility keeps the standard Winsalot sales-partner footer. The partner line
+// does not name Bell and Rogers, and it never claims Winsalot is an authorized TELUS dealer.
+export const TELUS_MOBILITY_BRAND_LINES = [
+  "Winsalot Corp.",
+  "Business Telecommunications Solutions",
+  TELECOM_PHONE_LINE,
+  "Prepared on behalf of Sarsh Solutions, a sales partner.",
+] as const;
+export const TELUS_MOBILITY_DEALER_NOTICE =
+  "Winsalot Corp. is not presented as a directly authorized TELUS dealer or reseller. Services are arranged through our partner and are subject to service availability, eligibility and final provider approval.";

@@ -11,6 +11,7 @@ import { parseProviderFilter, parseQuoteListFilter, QUOTE_LIST_FILTERS, QUOTE_LI
 import { loadPromotions } from "@/lib/telecom/promotions-store";
 import { syncQuoteEmailStatuses } from "@/lib/telecom/store";
 import type { QuoteDocument } from "@/lib/telecom/quote-document";
+import { QUOTE_PROVINCE_CODES } from "@/lib/telecom/quote-engine";
 import { recordFollowUpAction, recordQuoteResponseAction, resendQuoteAction, submitReferralAction } from "../actions";
 
 const STATUS_STYLE: Record<string, string> = {
@@ -46,7 +47,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     if (data) {
       const prov = String(data.province ?? "").toUpperCase();
       lead = {
-        id: data.id as string, province: ["ON", "AB", "BC", "SK", "MB", "QC"].includes(prov) ? (prov as ProvinceCode) : null,
+        id: data.id as string, province: QUOTE_PROVINCE_CODES.includes(prov as ProvinceCode) ? (prov as ProvinceCode) : null,
         customer: { businessName: (data.business_name as string) ?? "", contactName: (data.contact_name as string) ?? "", email: (data.email as string) ?? "", phone: (data.phone as string) ?? "", serviceAddress: (data.street_address as string) ?? "", city: (data.city as string) ?? "" },
       };
     }
@@ -76,7 +77,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const rows = quotes ?? [];
   return (
     <>
-      <PageHeader title="Customer Quotations" subtitle="Bell, Rogers, TELUS or side-by-side comparison" />
+      <PageHeader title="Customer Quotations" subtitle="Bell, Rogers, TELUS Internet, TELUS Mobility or side-by-side comparison" />
       <Notice ok={sp.ok} error={sp.error} />
       <FilterNote filter={filter} />
       {lead && <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Preparing a quotation for <b>{lead.customer.businessName}</b>. Customer details were filled in from the lead; the quotation will be saved to this lead&apos;s history.</p>}

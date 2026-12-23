@@ -16,7 +16,7 @@ export type PartnerSettings = {
   company: string; // "Sarsh Solutions"
   // Recipient per provider. null = NOT configured: forwarding for that
   // provider is blocked rather than falling back to another provider's inbox.
-  emailByProvider: Record<ProviderKey, string | null>;
+  emailByProvider: Partial<Record<ProviderKey, string | null>>;
 };
 
 // Defaults supplied by Winsalot: Mr. Singh handles both Bell and Rogers
@@ -28,7 +28,7 @@ export const DEFAULT_PARTNER_SETTINGS: PartnerSettings = {
   company: "Sarsh Solutions",
   // TELUS: no partner relationship is confirmed, so no recipient is configured and
   // TELUS referrals/orders can never be forwarded to anyone.
-  emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: "harsimran@sarshsolutions.ca", telus: null },
+  emailByProvider: { bell: "harsimran@sarshsolutions.ca", rogers: "harsimran@sarshsolutions.ca", telus: null, telusmobility: null },
 };
 
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;

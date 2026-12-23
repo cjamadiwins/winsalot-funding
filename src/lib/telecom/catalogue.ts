@@ -9,9 +9,13 @@
 // `confirmed: false` and is NEVER applied by the quote engine (it is shown
 // as a warning instead).
 
-export type ProviderKey = "bell" | "rogers" | "telus";
-export type ProductKind = "internet" | "mobility" | "landline";
-export type ProvinceCode = "ON" | "AB" | "BC" | "SK" | "MB" | "QC";
+// "telusmobility" is TELUS Business Mobility (BYOD and Device Plans). It is a provider of
+// its own, deliberately separate from "telus" (TELUS Internet): no shared plans, branding
+// copy, notices, credits or terms.
+export type ProviderKey = "bell" | "rogers" | "telus" | "telusmobility";
+// "device" = a handset charged monthly on a device plan (TELUS Mobility only).
+export type ProductKind = "internet" | "mobility" | "landline" | "device";
+export type ProvinceCode = "ON" | "AB" | "BC" | "SK" | "MB" | "QC" | "NB" | "NL" | "NS" | "PE" | "YT" | "NT" | "NU";
 // Where the service is installed. Rogers Xfinity Residential plans are quotable
 // ONLY at a residential address; every business plan ONLY at a commercial one.
 export type AddressType = "commercial" | "residential";
@@ -282,6 +286,63 @@ function telusPlan(id: string, name: string, monthlyCents: number, regularCents:
 
 // MOCK seed built from the supplied pricing sheet. For local development and
 // tests only - the real source of truth is the admin-edited database.
+// TELUS Business Mobility, nationwide (every province and territory, subject to service
+// availability). Prices are monthly, before tax, in CAD, per the supplied TELUS price sheet.
+// There is NO contract term, bill credit, sign-up credit or installation fee: none was
+// supplied, and no Bell or Rogers promotion, credit or commitment ever applies to TELUS plans.
+//   BYOD         first line $40 (160 GB Canada-USA); additional lines $35 (120 GB Canada-wide)
+//   Device Plan  first line $55 (160 GB Canada-USA); second line $50 (120 GB Canada-wide)
+//   Devices      Apple iPhone 17 $15/month; Google Pixel 11 $0/month
+// ASSUMPTION (to confirm with TELUS): the supplied sheet prices the Device Plan "second line"
+// only. The $50 price is applied to every line after the first, mirroring BYOD "additional lines".
+export const TELUS_MOBILITY_PROVINCES: ProvinceCode[] = ["ON", "AB", "BC", "SK", "MB", "QC", "NB", "NL", "NS", "PE", "YT", "NT", "NU"];
+export const TELUS_MOBILITY_MAX_LINES = 20;
+export type TelusMobilityPlanType = "byod" | "device";
+export const TELUS_MOBILITY_PLAN_LABELS: Record<TelusMobilityPlanType, string> = { byod: "Bring Your Own Device (BYOD)", device: "Device Plan" };
+export const TELUS_MOBILITY_IDS = {
+  byodFirst: "tmob-byod-first",
+  byodAdditional: "tmob-byod-additional",
+  deviceFirst: "tmob-device-first",
+  deviceAdditional: "tmob-device-additional",
+  iphone17: "tmob-dev-iphone-17",
+  pixel11: "tmob-dev-pixel-11",
+} as const;
+
+function telusMobilityItem(id: string, kind: "mobility" | "device", name: string, monthlyCents: number, extra: Partial<CatalogueItem> = {}): CatalogueItem {
+  return {
+    id,
+    provider: "telusmobility",
+    kind,
+    name,
+    monthlyCents,
+    provinces: TELUS_MOBILITY_PROVINCES,
+    provincesConfirmed: true,
+    termMonths: null,
+    termConfirmed: true, // "no commitment term" is the confirmed position, not an unknown
+    signupCreditCents: null,
+    creditMonth: null,
+    creditConfirmed: false,
+    noSignupCredit: true,
+    installFeeCents: null,
+    promoExpires: null,
+    active: true,
+    ...extra,
+  };
+}
+
+function telusMobilityItems(): CatalogueItem[] {
+  const first = [{ text: "160 GB data in Canada and the USA", highlight: true }];
+  const additional = [{ text: "120 GB data, Canada-wide" }];
+  return [
+    telusMobilityItem(TELUS_MOBILITY_IDS.byodFirst, "mobility", "TELUS Mobility BYOD - first line", 4000, { dataGb: 160, coverage: "Canada-USA", features: first }),
+    telusMobilityItem(TELUS_MOBILITY_IDS.byodAdditional, "mobility", "TELUS Mobility BYOD - additional line", 3500, { dataGb: 120, coverage: "Canada-wide", features: additional }),
+    telusMobilityItem(TELUS_MOBILITY_IDS.deviceFirst, "mobility", "TELUS Mobility Device Plan - first line", 5500, { dataGb: 160, coverage: "Canada-USA", features: first }),
+    telusMobilityItem(TELUS_MOBILITY_IDS.deviceAdditional, "mobility", "TELUS Mobility Device Plan - additional line", 5000, { dataGb: 120, coverage: "Canada-wide", features: additional, notes: "Supplied price is for the second line; applied to every line after the first (to be confirmed with TELUS)." }),
+    telusMobilityItem(TELUS_MOBILITY_IDS.iphone17, "device", "Apple iPhone 17", 1500),
+    telusMobilityItem(TELUS_MOBILITY_IDS.pixel11, "device", "Google Pixel 11", 0),
+  ];
+}
+
 export const MOCK_CATALOGUE: Catalogue = {
   items: [
     ...[5, 10, 15, 25].map((s) => bellOntarioInternet(s, 49.95)),
@@ -471,6 +532,8 @@ export const MOCK_CATALOGUE: Catalogue = {
     telusPlan("telus-internet-50", "TELUS Internet 50", 6000, 9500, 50, "50 Mbps download / 10 Mbps upload", "fibre"),
     telusPlan("telus-wireless-50", "Wireless Home Internet 50", 6500, 7000, 50, "Up to 50 Mbps download / up to 20 Mbps upload", "wireless"),
     telusPlan("telus-wireless-100", "Wireless Home Internet 100", 6500, 7500, 100, "Up to 100 Mbps download / up to 20 Mbps upload", "wireless"),
+    // TELUS Business Mobility (nationwide): its own provider, separate from TELUS Internet above.
+    ...telusMobilityItems(),
   ],
   bundleRules: [
     {
@@ -504,6 +567,15 @@ export const MOCK_CATALOGUE: Catalogue = {
     // Saskatchewan: GST 5% + PST 6%. Manitoba: GST 5% + RST 7% (statutory rates).
     { province: "SK", components: [{ name: "GST", rateBps: 500 }, { name: "PST", rateBps: 600 }], confirmed: true },
     { province: "MB", components: [{ name: "GST", rateBps: 500 }, { name: "RST", rateBps: 700 }], confirmed: true },
+    // Atlantic provinces (HST) and the territories (GST only): statutory rates, used for
+    // TELUS Business Mobility. NS HST is 14% (reduced from 15% on 1 April 2025).
+    { province: "NB", components: [{ name: "HST", rateBps: 1500 }], confirmed: true },
+    { province: "NL", components: [{ name: "HST", rateBps: 1500 }], confirmed: true },
+    { province: "NS", components: [{ name: "HST", rateBps: 1400 }], confirmed: true },
+    { province: "PE", components: [{ name: "HST", rateBps: 1500 }], confirmed: true },
+    { province: "YT", components: [{ name: "GST", rateBps: 500 }], confirmed: true },
+    { province: "NT", components: [{ name: "GST", rateBps: 500 }], confirmed: true },
+    { province: "NU", components: [{ name: "GST", rateBps: 500 }], confirmed: true },
     // GST 5% + QST 9.975%: standard published rates, NOT confirmed. Must be
     // confirmed by an admin before any Quebec quote is issued.
     {
@@ -532,7 +604,7 @@ export function activateProvince(cat: Catalogue, province: ProvinceCode): Catalo
 
 // Provinces open for quoting right now.
 export function quotableProvinces(cat: Catalogue): ProvinceCode[] {
-  return (["ON", "AB", "BC", "SK", "MB", "QC"] as ProvinceCode[]).filter((p) => !isProvinceOnStandby(cat, p));
+  return (["ON", "AB", "BC", "SK", "MB", "QC", "NB", "NL", "NS", "PE", "YT", "NT", "NU"] as ProvinceCode[]).filter((p) => !isProvinceOnStandby(cat, p));
 }
 
 export function formatCents(cents: number): string {
@@ -551,7 +623,7 @@ export function isOffered(item: CatalogueItem): boolean {
 // price), then mobility, then landline; ties keep catalogue order. The package
 // selection list, generated quotation options, email, PDF and the pricing page
 // all use this one ordering.
-const KIND_RANK: Record<ProductKind, number> = { internet: 0, mobility: 1, landline: 2 };
+const KIND_RANK: Record<ProductKind, number> = { internet: 0, mobility: 1, device: 2, landline: 3 };
 export function displaySorted(items: CatalogueItem[]): CatalogueItem[] {
   return items
     .map((item, idx) => ({ item, idx }))
@@ -579,5 +651,5 @@ export function itemsFor(cat: Catalogue, provider: ProviderKey, kind: ProductKin
 
 // Whether a provider has anything quotable in a province.
 export function providerAvailableIn(cat: Catalogue, provider: ProviderKey, province: ProvinceCode, asOf: string, addressType: AddressType = "commercial"): boolean {
-  return (["internet", "mobility", "landline"] as ProductKind[]).some((k) => itemsFor(cat, provider, k, province, asOf, addressType).length > 0);
+  return (["internet", "mobility", "device", "landline"] as ProductKind[]).some((k) => itemsFor(cat, provider, k, province, asOf, addressType).length > 0);
 }

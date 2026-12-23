@@ -249,7 +249,7 @@ export function buildOrderConfirmationText(d: OrderEmailData, opts: { unsubscrib
 }
 
 const esc = (v: string): string => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C", telus: "#4B286D" };
+const ACCENT: Record<ProviderKey, string> = { bell: "#00549A", rogers: "#DA291C", telus: "#4B286D", telusmobility: "#4B286D" };
 
 // Same branded layout as the quotation email: Winsalot header, the provider's
 // own logo (absolute URL under siteUrl) and accent, brand lines, dealer notice.

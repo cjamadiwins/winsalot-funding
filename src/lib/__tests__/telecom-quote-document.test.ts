@@ -85,7 +85,7 @@ describe("follow-ups and expiry", () => {
 
 describe("quote request parsing", () => {
   it("rejects unknown provinces/modes and bounds quantities", () => {
-    expect(parseQuoteBody({ province: "NS", mode: "bell" }).ok).toBe(false);
+    expect(parseQuoteBody({ province: "XX", mode: "bell" }).ok).toBe(false);
     expect(parseQuoteBody({ province: "MB", mode: "rogers" }).ok).toBe(true);
     expect(parseQuoteBody({ province: "SK", mode: "rogers" }).ok).toBe(true);
     expect(parseQuoteBody({ province: "ON", mode: "x" }).ok).toBe(false);

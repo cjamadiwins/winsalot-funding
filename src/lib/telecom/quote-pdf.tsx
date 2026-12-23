@@ -58,7 +58,7 @@ function Provider({ p }: { p: QuoteDocProvider }) {
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
           <Image src={logo} style={[s.provLogo, { height: logoH, width: logoW }]} />
           <Text style={[s.provName, { color: p.accent }]}>{p.providerName}</Text>
-          {p.provider === "telus" ? <View style={{ position: "absolute", left: 0, right: 0, bottom: -2, height: 2, backgroundColor: TELUS_GREEN }} /> : null}
+          {p.provider === "telus" || p.provider === "telusmobility" ? <View style={{ position: "absolute", left: 0, right: 0, bottom: -2, height: 2, backgroundColor: TELUS_GREEN }} /> : null}
         </View>
       ) : (
         <View style={[s.provBar, { backgroundColor: p.accent }]}>
@@ -77,6 +77,11 @@ function Provider({ p }: { p: QuoteDocProvider }) {
       {p.residentialNotice ? (
         <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
           <Text style={{ fontSize: 8.5, color: "#334155" }}>{p.residentialNotice}</Text>
+        </View>
+      ) : null}
+      {p.mobilityNotice ? (
+        <View style={{ marginTop: 6, padding: 6, backgroundColor: "#f8fafc", borderLeftWidth: 2, borderLeftColor: p.accent }}>
+          <Text style={{ fontSize: 8.5, color: "#334155" }}>{p.mobilityNotice}</Text>
         </View>
       ) : null}
       {p.benefits ? (

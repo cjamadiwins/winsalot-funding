@@ -8,7 +8,7 @@ import {
 
 export default async function TelecomOverviewPage({ searchParams }: { searchParams: Promise<{ provider?: string }> }) {
   const filter = parseProviderFilter((await searchParams).provider);
-  const shown = (filter === "all" ? ["bell", "rogers", "telus"] : [filter]) as TelecomProviderKey[];
+  const shown = (filter === "all" ? ["bell", "rogers", "telus", "telusmobility"] : [filter]) as TelecomProviderKey[];
   return (
     <>
       <PageHeader title="Telecom Overview" subtitle={`${TELECOM_CAMPAIGN_CATEGORY} - owned by ${TELECOM_CAMPAIGN_OWNER}, partner contact ${TELECOM_PARTNER_NAME}`} />

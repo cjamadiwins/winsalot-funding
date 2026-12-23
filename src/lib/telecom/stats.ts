@@ -37,7 +37,7 @@ export function statsScopeFor(access: { level: "admin" | "agent"; user: { id: st
 
 export async function loadProviderStats(db: SupabaseClient, provider: ProviderKey, scope?: StatsScope): Promise<ProviderStats> {
   // "compare" quotes are Bell + Rogers only; TELUS is always quoted on its own.
-  const modes = provider === "telus" ? [provider] : [provider, "compare"];
+  const modes = provider === "telus" || provider === "telusmobility" ? [provider] : [provider, "compare"];
   const quotes = () => {
     const q = db.from("telecom_quotes").select("id", { count: "exact", head: true }).in("mode", modes);
     return scope ? q.eq("created_by", scope.agentId) : q;

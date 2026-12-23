@@ -58,7 +58,7 @@ describe("Rogers Western Canada price list: every combination", () => {
     });
   }
   it("Saskatchewan and Manitoba are open, Rogers-only, and taxed correctly", () => {
-    expect(quotableProvinces(MOCK_CATALOGUE)).toEqual(["ON", "AB", "BC", "SK", "MB"]);
+    expect(quotableProvinces(MOCK_CATALOGUE)).toEqual(["ON", "AB", "BC", "SK", "MB", "NB", "NL", "NS", "PE", "YT", "NT", "NU"]);
     for (const p of ["SK", "MB"] as const) {
       expect(MOCK_CATALOGUE.taxRates.find((t) => t.province === p)?.confirmed).toBe(true);
       expect(providerAvailableIn(MOCK_CATALOGUE, "rogers", p, AS_OF)).toBe(true);
