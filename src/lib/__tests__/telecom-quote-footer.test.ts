@@ -58,4 +58,22 @@ describe("shared quote footer", () => {
     expect(html(CASES[7][1])).toContain("/telecom-logos/telus-logo.jpg");
     expect(html(CASES[7][1])).toContain("#4B286D");
   });
+
+  // The footer is pinned to the bottom of every page, at the same position for every provider.
+  it.skipIf(!hasPdftotext)("PDF footer sits at the same place at the bottom of every page for every provider", async () => {
+    const ys = new Set<string>();
+    for (const [, doc] of CASES) {
+      const xml = execFileSync("pdftotext", ["-bbox", "-", "-"], { input: await renderQuotePdf(doc) }).toString();
+      const pages = xml.split("<page ").slice(1);
+      expect(pages.length).toBeGreaterThan(0);
+      for (const page of pages) {
+        const height = Number(/height="([\d.]+)"/.exec(page)![1]);
+        const phone = [...page.matchAll(/yMin="([\d.]+)"[^>]*>647-300-1270</g)].map((m) => Number(m[1]));
+        expect(phone).toHaveLength(1);
+        expect(phone[0]).toBeGreaterThan(height * 0.9); // bottom tenth of the page
+        ys.add(phone[0].toFixed(1));
+      }
+    }
+    expect(ys.size).toBe(1);
+  });
 });

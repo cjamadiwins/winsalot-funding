@@ -33,7 +33,7 @@ const s = StyleSheet.create({
   promo: { borderWidth: 1, padding: 6, marginTop: 6 },
   brandSub: { fontSize: 8, color: "#475569", marginTop: 1 },
   small: { fontSize: 8, color: "#475569", lineHeight: 1.4, marginTop: 3 },
-  footer: { position: "absolute", bottom: 20, left: 40, right: 40, borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 6 },
+  footer: { position: "absolute", bottom: 20, left: 40, right: 40, height: 84, borderTopWidth: 1, borderTopColor: "#e2e8f0", paddingTop: 6 },
   footerNotice: { fontSize: 7, color: "#94a3b8", marginTop: 5 },
 });
 
